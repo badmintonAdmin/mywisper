@@ -13,16 +13,57 @@ XCODE_PATH="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 ARCH="${ARCH:-arm64}"            # target arch for both the app and whisper.cpp
 # Signing identity. Prefer a real certificate over ad-hoc: TCC (Accessibility) ties its grant
 # to the signing identity, and ad-hoc identity changes every build — which is why the permission
-# died after every reinstall. A stable "Apple Development" cert keeps it granted across updates.
+# died after every reinstall.
+#   1. "Developer ID Application" — for distribution: hardened runtime + notarization, so
+#      Gatekeeper opens the app with no "damaged / unidentified developer" warning.
+#   2. "Apple Development" — local builds only (Gatekeeper still blocks it on other Macs).
+#   3. ad-hoc ("-") — last resort.
 CODESIGN_ID="${CODESIGN_ID:-}"
 if [ -z "$CODESIGN_ID" ]; then
-    if security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Development"; then
+    IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
+    if echo "$IDENTITIES" | grep -q "Developer ID Application"; then
+        CODESIGN_ID="Developer ID Application"
+    elif echo "$IDENTITIES" | grep -q "Apple Development"; then
         CODESIGN_ID="Apple Development"
     else
         CODESIGN_ID="-"
     fi
 fi
 echo "  Codesign identity: $CODESIGN_ID"
+ENTITLEMENTS="$PROJECT_DIR/MyWhisper/MyWhisper.entitlements"
+case "$CODESIGN_ID" in
+    "Developer ID"*) SIGN_FLAGS=(--options runtime --timestamp); IS_DEVELOPER_ID=1 ;;
+    *)               SIGN_FLAGS=(--timestamp=none);              IS_DEVELOPER_ID=0 ;;
+esac
+# Notarization (Developer ID only). Credentials live in the keychain, stored once with:
+#   xcrun notarytool store-credentials notary --apple-id <apple id> --team-id 7KH9QVNN54
+# NOTARIZE=0 skips it (e.g. a quick local test build).
+NOTARY_PROFILE="${NOTARY_PROFILE:-notary}"
+NOTARIZE="${NOTARIZE:-$IS_DEVELOPER_ID}"
+
+# Submit a file to Apple's notary service, wait for the verdict, staple the ticket.
+notarize() {
+    local target="$1" submit="$1"
+    if [ "${target##*.}" = "app" ]; then
+        submit="$PROJECT_DIR/build/notarize_$APP_NAME.zip"
+        rm -f "$submit"
+        ditto -c -k --keepParent "$target" "$submit"
+    fi
+    echo "  Notarizing $(basename "$target") (usually 1-5 min)..."
+    local out
+    out="$(xcrun notarytool submit "$submit" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1)" || true
+    echo "$out" | grep -E '^\s*(id|status):' | sed 's/^/    /'
+    if ! echo "$out" | grep -q 'status: Accepted'; then
+        local sid
+        sid="$(echo "$out" | awk '/^ *id:/{print $2; exit}')"
+        echo "ERROR: notarization failed for $(basename "$target")"
+        [ -n "$sid" ] && xcrun notarytool log "$sid" --keychain-profile "$NOTARY_PROFILE" || echo "$out"
+        exit 1
+    fi
+    [ "$submit" != "$target" ] && rm -f "$submit"
+    xcrun stapler staple -q "$target"
+    xcrun stapler validate -q "$target" && echo "  Stapled: $(basename "$target")"
+}
 BG_DIR="$PROJECT_DIR/build/dmg_background"
 
 # Output goes to a per-arch folder: arm64 → installation/Silicon, x86_64 → installation/Intel.
@@ -60,9 +101,18 @@ echo "  Ensuring native whisper.cpp build..."
 WHISPER_BUILD="$(DEVELOPER_DIR="$XCODE_PATH" ARCH="$ARCH" bash "$SCRIPT_DIR/build_whisper.sh" | tail -1)"
 bash "$SCRIPT_DIR/bundle_whisper.sh" "$APP_PATH/Contents/Resources" "$WHISPER_BUILD" "$CODESIGN_ID" "$ARCH"
 
-# Re-sign the whole app: we modified Resources after Xcode signed it.
+# Re-sign the app: we modified Resources after Xcode signed it. Nested code (whisper-cli +
+# dylibs) is already signed by bundle_whisper.sh, so sign only the outer bundle — inside-out,
+# no --deep — with our entitlements (microphone under the hardened runtime). Passing them
+# explicitly also drops the get-task-allow that Xcode's development signing adds, which
+# notarization rejects.
 echo "  Re-signing app bundle..."
-codesign --force --deep --timestamp=none -s "$CODESIGN_ID" "$APP_PATH"
+codesign --force "${SIGN_FLAGS[@]}" --entitlements "$ENTITLEMENTS" -s "$CODESIGN_ID" "$APP_PATH"
+codesign --verify --deep --strict "$APP_PATH"
+
+if [ "$NOTARIZE" = "1" ]; then
+    notarize "$APP_PATH"
+fi
 
 # 2. Create DMG background image
 echo "[2/6] Creating DMG background..."
@@ -170,6 +220,16 @@ hdiutil convert \
 
 rm -f "$PROJECT_DIR/build/temp_$DMG_NAME"
 
+# Sign + notarize the DMG itself, so Gatekeeper trusts the download even offline.
+if [ "$IS_DEVELOPER_ID" = "1" ]; then
+    codesign --force --timestamp -s "$CODESIGN_ID" "$DMG_OUTPUT"
+fi
+if [ "$NOTARIZE" = "1" ]; then
+    notarize "$DMG_OUTPUT"
+    spctl -a -t open --context context:primary-signature -v "$DMG_OUTPUT" 2>&1 | sed 's/^/  /'
+    spctl -a -t exec -v "$APP_PATH" 2>&1 | sed 's/^/  /'
+fi
+
 # 6. Done
 echo "[6/6] Done!"
 DMG_SIZE=$(du -h "$DMG_OUTPUT" | awk '{print $1}')
@@ -179,5 +239,5 @@ echo ""
 echo "  To install:"
 echo "    1. Open $DMG_OUTPUT"
 echo "    2. Drag MyWhisper to Applications"
-echo "    3. Grant Accessibility in System Settings"
+echo "    3. Grant Microphone + Accessibility on first launch"
 echo ""

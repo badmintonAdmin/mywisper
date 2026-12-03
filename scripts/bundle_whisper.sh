@@ -76,10 +76,17 @@ for rel in "${DYLIBS[@]}"; do
   relink "$DEST/$(basename "$rel")"
 done
 
+# Developer ID builds get the hardened runtime + a secure timestamp (both required for
+# notarization). Development / ad-hoc builds skip the timestamp so they work offline.
+case "$IDENTITY" in
+  "Developer ID"*) SIGN_FLAGS=(--options runtime --timestamp) ;;
+  *)               SIGN_FLAGS=(--timestamp=none) ;;
+esac
+
 echo "  [bundle] codesigning (identity: $IDENTITY)"
 for rel in "${DYLIBS[@]}"; do
-  codesign --force --timestamp=none -s "$IDENTITY" "$DEST/$(basename "$rel")" 2>/dev/null
+  codesign --force "${SIGN_FLAGS[@]}" -s "$IDENTITY" "$DEST/$(basename "$rel")"
 done
-codesign --force --timestamp=none -s "$IDENTITY" "$DEST/whisper-cli" 2>/dev/null
+codesign --force "${SIGN_FLAGS[@]}" -s "$IDENTITY" "$DEST/whisper-cli"
 
 echo "  [bundle] done"

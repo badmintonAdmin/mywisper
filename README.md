@@ -54,21 +54,13 @@ It lives in your menu bar, fires on a global hotkey from **any** app, and pastes
    - **Apple Silicon** → `MyWhisper-x.y.z-AppleSilicon.dmg`
    - **Intel** → `MyWhisper-x.y.z-Intel.dmg` *(experimental)*
 2. Open the DMG and drag **MyWhisper** into **Applications**.
-3. Launch it. On first run, open **Settings → Permissions** and grant **Accessibility** (needed to paste into other apps) and **Microphone**.
+3. Launch it. The setup guide walks you through the two permissions macOS asks every dictation app for: **Microphone** (one click) and **Accessibility** (one switch in System Settings, needed to paste into other apps). The buttons open the right settings page, and the guide ticks each step off on its own.
+
+Since **v1.8.0** the app is signed with an Apple Developer ID and notarized by Apple, so it opens like any other downloaded app: no “damaged” warning, no right‑click tricks, no Terminal.
 
 > **Upgrading from “mywisper” (v1.6.5 or older)?** The app was renamed to MyWhisper in v1.7.0. On first launch it moves your settings, history and downloaded models over automatically and puts the old `mywisper.app` in the Trash. macOS sees it as a new app, so grant **Accessibility** and **Microphone** once more (and re‑enable *Launch at login* if you used it).
-
-<details>
-<summary><b>“MyWhisper is damaged / can’t be opened”?</b></summary>
-
-The app is ad‑hoc signed (not notarized), so Gatekeeper warns on first open. Either:
-
-- **Right‑click** the app → **Open** → **Open**, or
-- run once in Terminal:
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/MyWhisper.app
-  ```
-</details>
+>
+> **Upgrading from v1.7.0 or older to v1.8.0+?** The signing identity changed, so macOS may ask for Accessibility once more. If pasting stops working, remove MyWhisper from **System Settings → Privacy & Security → Accessibility** with **−** and add it again. After this one time, updates keep the permission.
 
 ## How it works
 
