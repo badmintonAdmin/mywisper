@@ -913,19 +913,22 @@ class DictationManager: ObservableObject {
             }
         case .whisper:
             if !whisperTranscriber.isReady {
-                if !settings.whisperModelPath.isEmpty && !FileManager.default.fileExists(atPath: settings.whisperModelPath) {
-                    print("MyWhisper: Model file missing at \(settings.whisperModelPath), searching for alternative...")
-                    let models = settings.findAvailableModels()
-                    if let first = models.first {
-                        settings.whisperModelPath = first.path
-                        print("MyWhisper: Auto-switched to model: \(first.path)")
-                        showTransientStatus("Selected Whisper model was missing — switched to \(first.name)", duration: 4.0)
-                    }
+                let previousPath = settings.whisperModelPath
+                if settings.autoSelectWhisperModelIfNeeded(), settings.whisperModelPath != previousPath, !previousPath.isEmpty {
+                    let name = URL(fileURLWithPath: settings.whisperModelPath).lastPathComponent
+                    showTransientStatus("Selected Whisper model was missing — switched to \(name)", duration: 4.0)
                 }
                 whisperTranscriber.loadModel(path: settings.whisperModelPath)
                 guard whisperTranscriber.isReady else {
                     print("MyWhisper: Whisper not ready. Model: \(settings.whisperModelPath), Binary: \(whisperTranscriber.binaryPath)")
-                    showTransientStatus("Whisper not ready — check model & binary in Settings")
+                    if !settings.hasUsableWhisperModel {
+                        // The usual first-run case: Whisper picked, no model downloaded yet.
+                        // Say it plainly and take the user straight to the one-click download.
+                        showTransientStatus("Whisper model not downloaded — download it in Settings", duration: 5.0)
+                        NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
+                    } else {
+                        showTransientStatus("Whisper engine files are missing — reinstall MyWhisper", duration: 5.0)
+                    }
                     return
                 }
             }

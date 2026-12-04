@@ -58,6 +58,64 @@ struct SectionCard<Content: View>: View {
 
 // MARK: - Status Pill
 
+/// Shown wherever the local Whisper engine is selected but no model is on disk: says so plainly
+/// and offers a one-click download of the recommended model (auto-selected when it finishes).
+struct WhisperModelMissingBanner: View {
+    @ObservedObject private var downloader = ModelDownloader.shared
+    var showsMoreModelsHint = true
+
+    var body: some View {
+        let model = WhisperModel.recommended
+        let isDownloading = downloader.downloadingModelId != nil
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+                    .font(.system(size: 14))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Whisper model not downloaded")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Local Whisper needs a speech model file before it can transcribe. Download it once — it stays on your Mac and works offline.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 10) {
+                if isDownloading {
+                    ProgressView(value: downloader.downloadProgress)
+                        .frame(width: 140)
+                    Text("Downloading… \(Int(downloader.downloadProgress * 100))%")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                } else {
+                    Button {
+                        downloader.downloadModel(model)
+                    } label: {
+                        Label("Download \(model.name) model (\(model.size))", systemImage: "arrow.down.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+            if let error = downloader.errorMessage, !isDownloading {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if showsMoreModelsHint && !isDownloading {
+                Text("Want higher accuracy? Pick a bigger model in the Whisper Model list below.")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.35), lineWidth: 1))
+    }
+}
+
 struct StatusPill: View {
     let text: String
     let icon: String
@@ -265,6 +323,11 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.radioGroup)
                     .labelsHidden()
+
+                    if settings.engine == .whisper && !settings.hasUsableWhisperModel {
+                        WhisperModelMissingBanner()
+                            .padding(.top, 4)
+                    }
 
                     if settings.engine == .fastApple {
                         Divider().padding(.vertical, 4)
@@ -690,7 +753,7 @@ struct SettingsView: View {
                         Text("Whisper Model")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.primary)
-                        if settings.whisperModelPath.isEmpty {
+                        if !settings.hasUsableWhisperModel {
                             Text("No model selected — choose one to use local Whisper")
                                 .font(.system(size: 11))
                                 .foregroundColor(.orange)
@@ -703,7 +766,7 @@ struct SettingsView: View {
                         }
                     }
                     Spacer()
-                    Text(isModelExpanded ? "Hide" : (settings.whisperModelPath.isEmpty ? "Choose" : "Change"))
+                    Text(isModelExpanded ? "Hide" : (settings.hasUsableWhisperModel ? "Change" : "Choose"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.accentColor)
                     Image(systemName: "chevron.right")
@@ -787,16 +850,16 @@ struct SettingsView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(Color.accentColor.opacity(settings.whisperModelPath.isEmpty ? 0.10 : 0.05))
+                .fill(Color.accentColor.opacity(settings.hasUsableWhisperModel ? 0.05 : 0.10))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.accentColor.opacity(settings.whisperModelPath.isEmpty ? 0.45 : 0.22),
-                        lineWidth: settings.whisperModelPath.isEmpty ? 1.5 : 1)
+                .stroke(Color.accentColor.opacity(settings.hasUsableWhisperModel ? 0.22 : 0.45),
+                        lineWidth: settings.hasUsableWhisperModel ? 1 : 1.5)
         )
         .onAppear {
             // Expanded by default until a model is chosen (e.g. first launch); collapsed once set.
-            isModelExpanded = settings.whisperModelPath.isEmpty
+            isModelExpanded = !settings.hasUsableWhisperModel
         }
         .onChange(of: settings.whisperModelPath) { newValue in
             if !newValue.isEmpty {

@@ -15,6 +15,9 @@ struct WhisperModel: Identifiable {
     let quality: String     // e.g. "Basic"
     let url: String
 
+    /// The model offered by the one-click "Download" button: good quality, small (142 MB).
+    static var recommended: WhisperModel { all.first { $0.id == "ggml-base" } ?? all[0] }
+
     static let all: [WhisperModel] = [
         WhisperModel(
             id: "ggml-tiny", name: "Tiny", fileName: "ggml-tiny.bin",
@@ -127,31 +130,40 @@ class ModelDownloader: ObservableObject {
         let destPath = modelPath(for: model)
 
         let session = URLSession(configuration: .default, delegate: nil, delegateQueue: .main)
-        let task = session.downloadTask(with: url) { [weak self] tempURL, _, error in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.downloadingModelId = nil
+        let task = session.downloadTask(with: url) { [weak self] tempURL, response, error in
+            // The temp file is deleted as soon as this handler returns, so move it right here
+            // (we're already on the main queue — delegateQueue is .main), never in a later hop.
+            guard let self = self else { return }
+            self.downloadingModelId = nil
 
-                if let error = error {
-                    self.errorMessage = "Download failed: \(error.localizedDescription)"
-                    return
-                }
+            if let error = error {
+                self.errorMessage = "Download failed: \(error.localizedDescription). Check your internet connection and try again."
+                return
+            }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                self.errorMessage = "Download failed: server returned \(http.statusCode). Try again later."
+                return
+            }
+            guard let tempURL = tempURL else {
+                self.errorMessage = "Download failed: no file received"
+                return
+            }
 
-                guard let tempURL = tempURL else {
-                    self.errorMessage = "Download failed: no file received"
-                    return
+            do {
+                if FileManager.default.fileExists(atPath: destPath.path) {
+                    try FileManager.default.removeItem(at: destPath)
                 }
-
-                do {
-                    if FileManager.default.fileExists(atPath: destPath.path) {
-                        try FileManager.default.removeItem(at: destPath)
-                    }
-                    try FileManager.default.moveItem(at: tempURL, to: destPath)
-                    print("MyWhisper: Downloaded \(model.fileName) to \(destPath.path)")
-                    completion?()
-                } catch {
-                    self.errorMessage = "Failed to save model: \(error.localizedDescription)"
+                try FileManager.default.moveItem(at: tempURL, to: destPath)
+                print("MyWhisper: Downloaded \(model.fileName) to \(destPath.path)")
+                // First model on this Mac (or the selected one is gone): use it right away,
+                // so "download" is all the user has to do.
+                let settings = SettingsManager.shared
+                if !settings.hasUsableWhisperModel {
+                    settings.whisperModelPath = destPath.path
                 }
+                completion?()
+            } catch {
+                self.errorMessage = "Failed to save model: \(error.localizedDescription)"
             }
         }
 

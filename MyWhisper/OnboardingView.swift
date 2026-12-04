@@ -201,16 +201,10 @@ struct OnboardingView: View {
                     let name = URL(fileURLWithPath: settings.whisperModelPath).lastPathComponent
                     StatusPill(text: "Model: \(name)", icon: "checkmark.circle.fill", isGood: true)
                 } else {
-                    StatusPill(text: "No model selected", icon: "exclamationmark.triangle.fill", isGood: false)
-                    Text("Pick or download a model in Settings → General.")
-                        .font(.system(size: 11))
+                    WhisperModelMissingBanner(showsMoreModelsHint: false)
+                    Text("Other model sizes: Settings → General → Whisper Model.")
+                        .font(.system(size: 10))
                         .foregroundColor(.secondary)
-                    Button {
-                        NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
-                    } label: {
-                        Label("Open Settings", systemImage: "gear")
-                    }
-                    .controlSize(.small)
                 }
             case .cloud:
                 if engineChosen {

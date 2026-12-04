@@ -78,6 +78,9 @@ echo "=== Building MyWhisper DMG ($ARCH) ==="
 
 # 1. Build Release
 echo "[1/6] Building Release ($ARCH)..."
+# Remove the previous build first: macOS (App Management) refuses to let xcodebuild modify a
+# notarized Developer ID app in place ("Operation not permitted"), but deleting it is allowed.
+rm -rf "$PROJECT_DIR/build/Release/$APP_NAME.app"
 DEVELOPER_DIR="$XCODE_PATH" xcodebuild \
     -project "$PROJECT_DIR/MyWhisper.xcodeproj" \
     -scheme MyWhisper \

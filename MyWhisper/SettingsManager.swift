@@ -747,6 +747,25 @@ class SettingsManager: ObservableObject {
     }
 
     /// Scans known locations for Whisper .bin model files
+    /// True when the selected Whisper model file actually exists on disk.
+    var hasUsableWhisperModel: Bool {
+        !whisperModelPath.isEmpty && FileManager.default.fileExists(atPath: whisperModelPath)
+    }
+
+    /// If the selected model is missing (never chosen, deleted, moved), select a model that IS
+    /// on disk — preferring Base, the recommended default. Returns true when a usable model is
+    /// selected afterwards.
+    @discardableResult
+    func autoSelectWhisperModelIfNeeded() -> Bool {
+        if hasUsableWhisperModel { return true }
+        let models = findAvailableModels()
+        guard let pick = models.first(where: { URL(fileURLWithPath: $0.path).lastPathComponent == "ggml-base.bin" })
+                ?? models.first else { return false }
+        whisperModelPath = pick.path
+        print("MyWhisper: Auto-selected available model: \(pick.path)")
+        return true
+    }
+
     func findAvailableModels() -> [(name: String, path: String)] {
         var models: [(name: String, path: String)] = []
         let fm = FileManager.default
