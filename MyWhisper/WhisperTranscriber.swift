@@ -26,6 +26,11 @@ class WhisperTranscriber {
     /// Path to the whisper.cpp CLI binary (whisper-cli)
     var binaryPath: String {
         get {
+            #if APPSTORE
+            // Mac App Store: only the signed whisper-cli inside the app bundle may run
+            // (guideline 2.5.2 — no executing code from outside the bundle).
+            return bundledBinaryPath ?? ""
+            #else
             // Check user override first
             if let stored = UserDefaults.standard.string(forKey: "whisperBinaryPath"),
                FileManager.default.fileExists(atPath: stored) {
@@ -37,6 +42,7 @@ class WhisperTranscriber {
                 return bundled
             }
             return UserDefaults.standard.string(forKey: "whisperBinaryPath") ?? defaultBinaryPath
+            #endif
         }
         set {
             UserDefaults.standard.set(newValue, forKey: "whisperBinaryPath")

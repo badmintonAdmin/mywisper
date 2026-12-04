@@ -1,0 +1,29 @@
+Speaking is faster than typing. MyWhisper lives in your menu bar and turns speech into clean text with one hotkey: press Option+Space, speak, and the text is on your clipboard. Press Cmd+V in any app: email, chats, notes, documents, your code editor.
+
+YOUR VOICE STAYS ON YOUR MAC
+• Speech is recognized on your Mac by Apple's on-device engines or by the open-source Whisper model.
+• No account, no sign-up, no analytics, no ads.
+• Nothing is uploaded unless you turn on an optional cloud feature yourself.
+
+THREE ENGINES, YOUR CHOICE
+• Apple Live (macOS 26 and later): text streams in while you speak.
+• Apple Speech: fast and lightweight, no download needed.
+• Whisper: excellent accuracy, fully offline after a one-time model download (from 75 MB).
+
+BUILT FOR EVERY DAY
+• Tap Option+Space to start and stop, or hold it while you speak.
+• Optional auto-paste: turn it on and the text goes straight into the field you're typing in.
+• Optional triggers: double-tap Fn, or hold the right Option key to dictate in a second language.
+• 14 languages, including English, Spanish, German, French, Ukrainian, Chinese and Japanese, plus automatic language detection.
+• Transcribe audio and video files: meetings, podcasts, interviews, voice memos.
+• Searchable history: find and copy anything you dictated earlier with one click.
+• Custom dictionary: fix names, brands and jargon automatically.
+• Beautiful recording indicator: a floating pill or a notch-style island with live voice visuals.
+
+OPTIONAL AI POLISH (BRING YOUR OWN KEY)
+Add your own OpenAI API key to remove filler words, fix punctuation, rewrite in a different tone or translate as you dictate. You can also use OpenAI's cloud transcription. These features are off by default. MyWhisper asks for your permission before anything is sent.
+
+FREE. REALLY.
+No subscription, no in-app purchases, no limits on minutes.
+
+Questions or ideas? Write to indbarssoft@gmail.com.

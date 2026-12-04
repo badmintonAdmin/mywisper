@@ -9,7 +9,7 @@
 
 Press a hotkey, speak, and your words are transcribed **on your Mac** and pasted into whatever you’re typing in — no cloud required.
 
-[![macOS](https://img.shields.io/badge/macOS-13.3%2B-111111?logo=apple&logoColor=white)](#install)
+[![macOS](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple&logoColor=white)](#install)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-Metal-0A84FF?logo=apple&logoColor=white)](#install)
 [![Swift 5](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)](#build-from-source)
 [![Latest release](https://img.shields.io/github/v/release/badmintonAdmin/mywisper?color=success)](https://github.com/badmintonAdmin/mywisper/releases/latest)
@@ -36,7 +36,7 @@ It lives in your menu bar, fires on a global hotkey from **any** app, and pastes
 
 - 🎙️ **Global‑hotkey dictation** — press **⌥Space** (or double‑tap **Fn**) anywhere; speak; the text is pasted into the focused field. Fully customizable shortcut.
 - 🔒 **Local‑first & private** — transcribe on‑device with bundled `whisper.cpp`. No account, no network needed.
-- 🧠 **Three engines** — local **Whisper** (private), **Apple Speech** (fast, on‑device), or **Cloud Whisper** (OpenAI API, top quality). Pick per your needs.
+- 🧠 **Several engines** — **Parakeet Ultra** (on‑device, fast and accurate, 25 languages, Apple Silicon), **Apple Speech / Apple Live** (instant, on‑device), local **Whisper**, or **Cloud** (OpenAI `gpt-4o-transcribe`). Pick per your needs.
 - ⚡ **Tuned for Apple Silicon** — Metal + flash‑attention, performance‑core threading, and a `large‑v3‑turbo` model option for near‑large quality at a fraction of the latency.
 - ✨ **AI post‑processing (optional)** — clean up, reformat, translate, or restyle your dictation with OpenAI models, including the latest **GPT‑5 family** (default stays the cheap‑and‑plenty `gpt‑4o‑mini`).
 - 📄 **Transcribe files** — drag in audio or video (MP3, WAV, M4A, MP4, MOV…) and get a transcript; saved to history with a **File** tag.
@@ -80,15 +80,16 @@ Record → stop → convert to 16 kHz mono → transcribe the full clip with Whi
 
 | Engine | Privacy | Speed | Quality | Needs |
 |---|---|---|---|---|
-| **Local Whisper** (default) | 🟢 fully on‑device | Fast on Apple Silicon (Metal) | High (model‑dependent) | One‑time model download |
+| **Parakeet Ultra** (Apple Silicon) | 🟢 fully on‑device | Near‑instant (Neural Engine) | Very high, 25 languages incl. Russian | One‑time ≈600 MB download |
+| **Local Whisper** | 🟢 fully on‑device | Slower | Standard (model‑dependent) | One‑time model download |
 | **Apple Speech** | 🟢 on‑device | Very fast | Good | — |
-| **Cloud Whisper** | 🟡 sent to OpenAI | Fast | Top | OpenAI API key |
+| **Cloud** (gpt-4o-transcribe) | 🟡 sent to OpenAI | Fast | Top | OpenAI API key |
 
 Whisper models from **Tiny (75 MB)** to **Large‑v3 / Large‑v3‑turbo** are downloadable in‑app.
 
 ## Privacy
 
-- Local Whisper and Apple Speech never send audio off the device.
+- Parakeet, local Whisper and Apple Speech never send audio off the device.
 - Cloud transcription and AI post‑processing are **opt‑in** and only used when you enable them and provide an OpenAI key.
 - History is stored locally in `~/Library/Application Support/MyWhisper/`.
 
@@ -115,7 +116,7 @@ The DMG lands in `installation/Silicon/` or `installation/Intel/`.
 
 ## Tech
 
-Swift 5 · SwiftUI + AppKit · `MenuBarExtra` · whisper.cpp (Metal) · `SFSpeechRecognizer` · OpenAI API · macOS 13.3+. App sandbox is disabled (required for synthetic ⌘V paste via `CGEvent`).
+Swift 5 · SwiftUI + AppKit · `MenuBarExtra` · whisper.cpp (Metal) · `SFSpeechRecognizer` · OpenAI API · FluidAudio (Parakeet, Core ML) · macOS 14+. App sandbox is disabled (required for synthetic ⌘V paste via `CGEvent`).
 
 ## License
 

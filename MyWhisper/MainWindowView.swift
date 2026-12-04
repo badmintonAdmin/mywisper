@@ -441,6 +441,7 @@ private struct RecordScreen: View {
         case .whisper: return "waveform"
         case .apple: return "apple.logo"
         case .fastApple: return "bolt.fill"
+        case .parakeet: return "bird"
         }
     }
 
@@ -449,6 +450,7 @@ private struct RecordScreen: View {
         case .cloud: return "Cloud Whisper"
         case .apple: return "Apple Speech"
         case .fastApple: return "Apple Live"
+        case .parakeet: return "Parakeet"
         case .whisper:
             let model = modelShortName(settings.whisperModelPath)
             return model.isEmpty ? "Whisper" : "Whisper (\(model))"
@@ -708,3 +710,115 @@ private struct HistorySidePanel: View {
         }
     }
 }
+
+#if DEBUG
+// MARK: - Screenshot export (development only)
+
+/// Renders the app's main screens to PNG files for App Store screenshots / marketing art:
+///   MyWhisper.app/Contents/MacOS/MyWhisper -MWScreenshots /path/to/folder
+/// Meant to run from a debug build with its own bundle ID (scripts/make_screenshots.sh) so it
+/// gets clean default settings. It never reads the API key, shows demo history (in memory
+/// only — nothing is saved), renders every screen in light and dark, then quits.
+enum ScreenshotExporter {
+    static var isActive: Bool { ProcessInfo.processInfo.arguments.contains("-MWScreenshots") }
+    static var outputDirectory: URL? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-MWScreenshots"), i + 1 < args.count else { return nil }
+        return URL(fileURLWithPath: args[i + 1], isDirectory: true)
+    }
+    /// Read by SettingsView.onAppear so a specific tab can be captured.
+    static var settingsTab: SettingsView.SettingsTab?
+
+    /// Demo history (realistic, spread over the last days). Built through Codable because
+    /// `TranscriptionRecord.date` is fixed to "now" by its initializer.
+    static var demoRecords: [TranscriptionRecord] {
+        let items: [(String, String?, String, String, Double, Bool, String?, String?, Double)] = [
+            ("Hi Anna, thanks for the quick turnaround on the design review. I've left a few comments in Figma — mostly spacing on the onboarding screens. Can we sync tomorrow at 10?", nil, "fastApple", "en-US", 14, false, nil, nil, 4 * 60),
+            ("Reminder: buy oat milk, coffee beans and batteries for the keyboard. Pick up the parcel before six.", nil, "whisper", "en", 7, false, nil, nil, 52 * 60),
+            ("The new release fixes the crash when headphones are connected during a recording and makes model downloads one click.", "so the new release uh fixes the crash when headphones get connected during recording and um makes model downloads one click", "whisper", "en", 11, true, nil, nil, 3 * 3600),
+            ("Привет! Созвонимся в пятницу? Я подготовлю план запуска и пришлю его заранее.", nil, "apple", "ru-RU", 6, false, nil, nil, 7 * 3600),
+            ("Refactor the settings view into smaller components and add unit tests for the hotkey manager.", nil, "fastApple", "en-US", 8, false, nil, nil, 26 * 3600),
+            ("Welcome to episode twelve. Today we talk about building calm, focused work habits.", nil, "whisper", "en", 1260, false, "file", "podcast-episode-12.m4a", 30 * 3600),
+            ("Dear team, the quarterly report is attached. Revenue is up 18 percent and churn is at an all-time low.", nil, "fastApple", "en-US", 12, false, nil, nil, 3 * 86400),
+        ]
+        let json: [[String: Any]] = items.map { item in
+            var d: [String: Any] = [
+                "id": UUID().uuidString, "text": item.0, "date": Date().addingTimeInterval(-item.8).timeIntervalSinceReferenceDate,
+                "engine": item.2, "language": item.3, "durationSeconds": item.4, "aiProcessed": item.5,
+            ]
+            if let raw = item.1 { d["rawText"] = raw }
+            if item.5 { d["aiModel"] = "gpt-4o-mini" }
+            if let src = item.6 { d["source"] = src }
+            if let name = item.7 { d["sourceName"] = name }
+            return d
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: json) else { return [] }
+        return (try? JSONDecoder().decode([TranscriptionRecord].self, from: data)) ?? []
+    }
+
+    static func run(to dir: URL) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        TranscriptionHistory.shared.records = demoRecords   // in memory only, never saved
+        let dictation = DictationManager()
+
+        var jobs: [(String, CGSize?, () -> AnyView)] = []
+        for (tab, name) in [(MainTab.record, "main-record"), (.history, "main-history"), (.transcribeFile, "main-transcribe-file")] {
+            jobs.append((name, CGSize(width: 1240, height: 800), {
+                MainWindowNav.shared.selectedTab = tab
+                return AnyView(MainWindowView(dictation: dictation))
+            }))
+        }
+        for (tab, name) in [(SettingsView.SettingsTab.general, "settings-general"), (.ai, "settings-ai"),
+                            (.hotkey, "settings-hotkeys"), (.about, "settings-about")] {
+            jobs.append((name, CGSize(width: 900, height: 680), {
+                settingsTab = tab
+                return AnyView(SettingsView())
+            }))
+        }
+        jobs.append(("onboarding", CGSize(width: 520, height: 560), { AnyView(OnboardingView().background(Color(nsColor: .windowBackgroundColor))) }))
+        for (style, name) in [(OverlayStyle.classic, "overlay-pill"), (.island, "overlay-island")] {
+            jobs.append((name, style == .island ? CGSize(width: 720, height: 200) : CGSize(width: 420, height: 90), {
+                SettingsManager.shared.overlayStyle = style
+                let state = OverlayState()
+                state.isRecording = true
+                state.audioLevel = 0.65
+                state.elapsedSeconds = 12
+                state.statusText = "Recording..."
+                return AnyView(RecordingOverlayView(state: state))
+            }))
+        }
+
+        for (name, size, make) in jobs {
+            for dark in [false, true] {
+                render(make(), size: size, to: dir.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"), dark: dark)
+            }
+        }
+        print("MyWhisper: screenshots written to \(dir.path)")
+    }
+
+    private static func render(_ view: AnyView, size: CGSize?, to url: URL, dark: Bool) {
+        let hosting = NSHostingView(rootView: view)
+        let frame = NSRect(origin: .zero, size: size ?? hosting.fittingSize)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        NSApp.appearance = appearance        // app-wide, so colors resolved outside the window match
+        window.appearance = appearance
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.alphaValue = 0          // invisible to the user; drawing still happens
+        window.contentView = hosting
+        if let screen = NSScreen.main { window.setFrameOrigin(screen.frame.origin) }
+        window.orderBack(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))   // onAppear, layout, async loads
+        hosting.layoutSubtreeIfNeeded()
+        guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: url)
+        }
+        window.orderOut(nil)
+        window.close()
+    }
+}
+#endif

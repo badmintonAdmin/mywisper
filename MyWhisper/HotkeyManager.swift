@@ -6,6 +6,9 @@
 //
 
 import Cocoa
+#if APPSTORE
+import Carbon.HIToolbox
+#endif
 
 class HotkeyManager {
     private var globalMonitor: Any?
@@ -38,7 +41,15 @@ class HotkeyManager {
     var cancelHotkeyKeyCode: UInt16 = 53 // Escape
 
     /// Set to true while recording/transcribing so cancel key is intercepted
-    var isOperationActive = false
+    var isOperationActive = false {
+        didSet {
+            #if APPSTORE
+            // Sandbox build: grab Escape (as a Carbon hotkey) only while a session runs, so
+            // the key keeps working normally everywhere else.
+            if isOperationActive != oldValue { updateCancelHotKey() }
+            #endif
+        }
+    }
 
     // Press-and-hold triggers (push-to-talk). The primary trigger is the custom
     // hotkey; the secondary (second dictation language) is a bare right ⌥ hold;
@@ -77,12 +88,21 @@ class HotkeyManager {
     func register() {
         unregister()
 
+        #if APPSTORE
+        // Mac App Store (sandbox): key-combo hotkeys via Carbon RegisterEventHotKey — no
+        // permission needed, and the combo is consumed. Bare-modifier gestures (double-tap Fn,
+        // right ⌥ / ⌘) via a listen-only event tap, which needs Input Monitoring. Neither the
+        // consuming event tap nor NSEvent global monitors (Accessibility) work in the sandbox.
+        registerCarbonHotKeys()
+        registerListenOnlyTap()
+        #else
         // Always register CGEvent tap — needed for ESC cancel,
         // and also handles custom hotkeys when enabled
         registerCGEventTap()
 
         // Fn double-tap via NSEvent monitors
         registerFnDoubleTap()
+        #endif
     }
 
     // MARK: - CGEvent Tap (global hotkey that works everywhere)
@@ -232,6 +252,152 @@ class HotkeyManager {
         return true
     }
 
+    #if APPSTORE
+    // MARK: - Sandbox hotkeys (Mac App Store build)
+
+    private enum CarbonHotKeyID: UInt32 { case primary = 1, aiToggle, cycleMode, cancel }
+    private static let carbonSignature: OSType = 0x4D_57_48_4B  // 'MWHK'
+    /// The Carbon event handler is a C callback; it reaches the live manager through this.
+    private static weak var activeManager: HotkeyManager?
+    private var carbonHandler: EventHandlerRef?
+    private var carbonHotKeys: [CarbonHotKeyID: EventHotKeyRef] = [:]
+    private var listenTap: CFMachPort?
+    private var listenTapSource: CFRunLoopSource?
+
+    private func registerCarbonHotKeys() {
+        HotkeyManager.activeManager = self
+        if carbonHandler == nil {
+            var types = [
+                EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+            ]
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
+                guard let event = event, let manager = HotkeyManager.activeManager else { return OSStatus(eventNotHandledErr) }
+                var hkID = EventHotKeyID()
+                let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                               nil, MemoryLayout<EventHotKeyID>.size, nil, &hkID)
+                guard status == noErr, hkID.signature == HotkeyManager.carbonSignature,
+                      let id = CarbonHotKeyID(rawValue: hkID.id) else { return OSStatus(eventNotHandledErr) }
+                let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+                manager.handleCarbonHotKey(id, pressed: pressed)
+                return noErr
+            }, types.count, &types, nil, &carbonHandler)
+        }
+        if useCustomHotkey { addCarbonHotKey(.primary, keyCode: customHotkeyKeyCode, modifiers: customHotkeyModifiers) }
+        if useAIToggleHotkey { addCarbonHotKey(.aiToggle, keyCode: aiToggleHotkeyKeyCode, modifiers: aiToggleHotkeyModifiers) }
+        if useCycleModeHotkey { addCarbonHotKey(.cycleMode, keyCode: cycleModeHotkeyKeyCode, modifiers: cycleModeHotkeyModifiers) }
+        updateCancelHotKey()
+    }
+
+    private func addCarbonHotKey(_ id: CarbonHotKeyID, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        removeCarbonHotKey(id)
+        var carbonMods: UInt32 = 0
+        if modifiers.contains(.command) { carbonMods |= UInt32(cmdKey) }
+        if modifiers.contains(.option) { carbonMods |= UInt32(optionKey) }
+        if modifiers.contains(.control) { carbonMods |= UInt32(controlKey) }
+        if modifiers.contains(.shift) { carbonMods |= UInt32(shiftKey) }
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(UInt32(keyCode), carbonMods,
+                                         EventHotKeyID(signature: HotkeyManager.carbonSignature, id: id.rawValue),
+                                         GetApplicationEventTarget(), 0, &ref)
+        if status == noErr, let ref = ref {
+            carbonHotKeys[id] = ref
+        } else {
+            print("MyWhisper: could not register hotkey \(id) (status \(status)) — combo may be taken by another app")
+        }
+    }
+
+    private func removeCarbonHotKey(_ id: CarbonHotKeyID) {
+        if let ref = carbonHotKeys.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
+    }
+
+    private func updateCancelHotKey() {
+        guard HotkeyManager.activeManager === self else { return }
+        if isOperationActive {
+            addCarbonHotKey(.cancel, keyCode: cancelHotkeyKeyCode, modifiers: [])
+        } else {
+            removeCarbonHotKey(.cancel)
+        }
+    }
+
+    private func handleCarbonHotKey(_ id: CarbonHotKeyID, pressed: Bool) {
+        switch id {
+        case .primary:
+            if pressed {
+                guard !primaryKeyIsDown else { return }   // ignore auto-repeat
+                primaryKeyIsDown = true
+                onPrimaryDown?()
+            } else if primaryKeyIsDown {
+                primaryKeyIsDown = false
+                onPrimaryUp?()
+            }
+        case .aiToggle:
+            if pressed { onToggleAI?() }
+        case .cycleMode:
+            if pressed { onCycleMode?() }
+        case .cancel:
+            if pressed && isOperationActive { onCancel?() }
+        }
+    }
+
+    /// Listen-only tap: observes flagsChanged (double-tap Fn, right ⌥ / ⌘) and keyDown (typing
+    /// while a modifier trigger is held). Never modifies or consumes events. Requires Input
+    /// Monitoring; without it the tap can't be created and only the Carbon hotkeys work.
+    private func registerListenOnlyTap() {
+        guard CGPreflightListenEventAccess() else {
+            print("MyWhisper: Input Monitoring not granted — double-tap Fn / right ⌥ ⌘ triggers are off")
+            return
+        }
+        let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        listenTap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .tailAppendEventTap,
+            options: .listenOnly,
+            eventsOfInterest: CGEventMask(mask),
+            callback: { _, type, event, refcon -> Unmanaged<CGEvent>? in
+                guard let refcon = refcon else { return Unmanaged.passUnretained(event) }
+                let manager = Unmanaged<HotkeyManager>.fromOpaque(refcon).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = manager.listenTap { CGEvent.tapEnable(tap: tap, enable: true) }
+                    return Unmanaged.passUnretained(event)
+                }
+                let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+                if type == .flagsChanged {
+                    manager.handleModifierEvent(keyCode: keyCode, flags: event.flags)
+                    if keyCode == 63, SettingsManager.shared.useDoubleTapFn {
+                        let fnDown = event.flags.contains(.maskSecondaryFn)
+                        DispatchQueue.main.async { manager.handleFnChange(isDown: fnDown) }
+                    }
+                } else if type == .keyDown, manager.secondaryIsDown || manager.translateIsDown {
+                    DispatchQueue.main.async { manager.onModifierTriggerInterrupted?() }
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: selfPtr
+        )
+        guard let tap = listenTap else {
+            print("MyWhisper: could not create listen-only event tap")
+            return
+        }
+        listenTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), listenTapSource, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    private func unregisterSandboxHotKeys() {
+        for id in Array(carbonHotKeys.keys) { removeCarbonHotKey(id) }
+        if let source = listenTapSource {
+            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
+            listenTapSource = nil
+        }
+        if let tap = listenTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            listenTap = nil
+        }
+    }
+    #endif
+
     // MARK: - Fn Double-tap
 
     private func registerFnDoubleTap() {
@@ -246,9 +412,12 @@ class HotkeyManager {
 
     private func handleFlagsChanged(_ event: NSEvent) {
         guard event.keyCode == 63 else { return }
+        handleFnChange(isDown: event.modifierFlags.contains(.function))
+    }
 
-        let fnPressed = event.modifierFlags.contains(.function)
-
+    /// Fn press/release → double-tap detection (shared by the NSEvent monitors and the
+    /// sandbox build's listen-only tap).
+    private func handleFnChange(isDown fnPressed: Bool) {
         if fnPressed && !fnIsDown {
             fnIsDown = true
         } else if !fnPressed && fnIsDown {
@@ -272,6 +441,9 @@ class HotkeyManager {
     func unregister() {
         unregisterFnOnly()
         unregisterCGEventTap()
+        #if APPSTORE
+        unregisterSandboxHotKeys()
+        #endif
     }
 
     func unregisterFnOnly() {

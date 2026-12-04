@@ -10,6 +10,11 @@ import Foundation
 class CloudWhisperService {
     static let shared = CloudWhisperService()
 
+    /// OpenAI transcription model. `gpt-4o-transcribe` is markedly more accurate than the
+    /// legacy `whisper-1` (especially for Russian and mixed-language speech) at the same price,
+    /// and accepts the same fields we send: language, prompt, response_format=text.
+    static let model = "gpt-4o-transcribe"
+
     func transcribe(
         audioFileURL: URL,
         apiKey: String,
@@ -19,6 +24,18 @@ class CloudWhisperService {
     ) {
         guard !apiKey.isEmpty else {
             completion(.failure(CloudWhisperError.noAPIKey))
+            return
+        }
+
+        guard OpenAIConsent.isGranted else {
+            OpenAIConsent.request { granted in
+                if granted {
+                    self.transcribe(audioFileURL: audioFileURL, apiKey: apiKey, language: language,
+                                    prompt: prompt, completion: completion)
+                } else {
+                    completion(.failure(OpenAIConsent.DeniedError()))
+                }
+            }
             return
         }
 
@@ -38,7 +55,7 @@ class CloudWhisperService {
         var body = Data()
 
         // model field
-        body.appendMultipartField(boundary: boundary, name: "model", value: "whisper-1")
+        body.appendMultipartField(boundary: boundary, name: "model", value: Self.model)
 
         // language field (convert "en-US" → "en", "ru-RU" → "ru"). Omit entirely for "auto"
         // so OpenAI Whisper auto-detects the spoken language.

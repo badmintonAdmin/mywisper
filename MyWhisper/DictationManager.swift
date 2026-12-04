@@ -168,6 +168,10 @@ class DictationManager: ObservableObject {
             fetchFastSupportedCodes()
         }
 
+        if settings.engine == .parakeet {
+            ParakeetController.shared.prepare(userInitiated: false)
+        }
+
         // Load Whisper model if engine is set to whisper
         if settings.engine == .whisper && !settings.whisperModelPath.isEmpty {
             whisperTranscriber.loadModel(path: settings.whisperModelPath)
@@ -184,6 +188,10 @@ class DictationManager: ObservableObject {
             if engine == .fastApple {
                 // sink fires before `settings.engine` is updated; prewarm for the new value.
                 self.prewarmFastEngineIfNeeded(engineOverride: engine)
+            }
+            if engine == .parakeet {
+                // Load an already-downloaded model now so the first dictation is instant.
+                ParakeetController.shared.prepare(userInitiated: false)
             }
         }.store(in: &settingsCancellables)
 
@@ -932,6 +940,15 @@ class DictationManager: ObservableObject {
                     return
                 }
             }
+        case .parakeet:
+            let parakeet = ParakeetController.shared
+            guard ParakeetController.isSupported, parakeet.isDownloaded else {
+                showTransientStatus("Parakeet model not downloaded — download it in Settings", duration: 5.0)
+                NotificationCenter.default.post(name: .openSettingsRequested, object: nil)
+                return
+            }
+            // Normally already loaded at launch; if not, start loading while the user speaks.
+            if parakeet.state != .ready { parakeet.prepare(userInitiated: false) }
         case .cloud:
             guard !settings.openAIKey.isEmpty else {
                 print("MyWhisper: Cloud Whisper requires OpenAI API key")
@@ -1381,6 +1398,9 @@ class DictationManager: ObservableObject {
                 },
                 completion: completionHandler
             )
+        case .parakeet:
+            let language = sessionLanguage == DictationLanguage.autoCode ? nil : sessionLanguage
+            ParakeetController.shared.transcribe(fileURL: url, languageCode: language, completion: completionHandler)
         case .cloud:
             // Persist audio BEFORE sending so it survives a crash and can be retried.
             let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
@@ -1477,7 +1497,8 @@ class DictationManager: ObservableObject {
                     // Drop known Whisper hallucinations (YouTube-style "Субтитры делал…", "Amara.org",
                     // etc.) that surface on near-silent/low-SNR audio — treat them as no speech so the
                     // empty-result path below shows a notice instead of pasting the bogus phrase.
-                    let rawText = self.isLikelyHallucination(transcribedText) ? "" : transcribedText
+                    let rawText = self.isLikelyHallucination(transcribedText)
+                        ? "" : Self.removeFillerSounds(transcribedText)
                     if self.sessionTranslate && !rawText.isEmpty {
                         self.translateThenDeliver(rawText)
                     } else {
@@ -1709,7 +1730,14 @@ class DictationManager: ObservableObject {
         playCue()
         let result = textPaster.paste(text: text, previousApp: previousApp)
         if result == .copiedToClipboardOnly {
+            #if APPSTORE
+            showTransientStatus(settings.autoPasteEnabled
+                                ? "Copied — press ⌘V (allow Accessibility to auto-paste)"
+                                : "Copied — press ⌘V to paste",
+                                duration: 3.0)
+            #else
             showTransientStatus("Copied to clipboard — press ⌘V (grant Accessibility to auto-paste)", duration: 4.0)
+            #endif
         }
     }
 
@@ -1752,6 +1780,18 @@ class DictationManager: ObservableObject {
         }
     }
 
+    /// Copy the most recent transcription to the clipboard again (menu bar "Copy Last
+    /// Transcription"). Handy in the App Store build, where text is copied rather than pasted.
+    func copyLastTranscription() {
+        guard let text = TranscriptionHistory.shared.records.first?.text, !text.isEmpty else {
+            showTransientStatus("Nothing to copy yet")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        showTransientStatus("Copied — press ⌘V to paste")
+    }
+
     /// True when there is a paste that can be undone (drives the menu item's enabled state).
     var canUndoLastPaste: Bool {
         textPaster.lastPastedText != nil
@@ -1777,6 +1817,49 @@ class DictationManager: ObservableObject {
         // the dedicated error sound and surface the message.
         playErrorCue()
         showTransientStatus(error.localizedDescription, duration: 4.0)
+    }
+
+    /// Hesitation sounds Parakeet (and sometimes Whisper) writes out verbatim: uh, um, hmm,
+    /// э, эм, ммм, хм. Only sounds that are never real words in our languages — NOT "er"/"ah"
+    /// (German "er" = he) and NOT Russian "а"/"ну".
+    private static let fillerRegex = try! NSRegularExpression(
+        pattern: #"(?<![\p{L}\p{N}'’-])(?:u+h+|u+h*m+|h+m+|m{2,}|e+r+m+|э+|э+м+|м{2,}|х+м+)(?![\p{L}\p{N}'’-])[,…]*\s*"#,
+        options: [.caseInsensitive])
+
+    /// Remove hesitation sounds and tidy the punctuation/capitalization they leave behind:
+    /// "Uh, I think, um, we can" → "I think, we can"; "Это, эээ, работает" → "Это, работает".
+    static func removeFillerSounds(_ text: String) -> String {
+        let ns = text as NSString
+        guard fillerRegex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) != nil else {
+            return text
+        }
+        var s = fillerRegex.stringByReplacingMatches(
+            in: text, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+        let fixes: [(String, String)] = [
+            (#"\s+([,.!?;:])"#, "$1"),          // "word ," → "word,"
+            (#",\s*([.!?;:])"#, "$1"),           // "word,." → "word."
+            (#",(\s*,)+"#, ","),                  // ", ," → ","
+            (#"^[\s,;:]+"#, ""),                  // leading leftovers
+            (#"[ \t]{2,}"#, " "),
+        ]
+        for (pattern, template) in fixes {
+            s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A removed sentence-initial filler leaves a lowercase start: re-capitalize the first
+        // letter of the text and of each sentence (Parakeet/Whisper output is cased already).
+        var out = ""
+        var capitalizeNext = true
+        for ch in s {
+            if capitalizeNext && ch.isLetter {
+                out += ch.uppercased(); capitalizeNext = false
+            } else {
+                out.append(ch)
+                if ".!?".contains(ch) { capitalizeNext = true }
+                else if !ch.isWhitespace { capitalizeNext = false }
+            }
+        }
+        return out
     }
 
     /// Conservative detector for Whisper's stock hallucinations on near-silent / low-SNR audio.
@@ -1895,6 +1978,9 @@ class DictationManager: ObservableObject {
     private func checkPermissions() {
         guard !permissionsChecked else { return }
         permissionsChecked = true
+        #if DEBUG
+        if ScreenshotExporter.isActive { return }
+        #endif
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
     }

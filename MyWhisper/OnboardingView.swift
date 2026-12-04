@@ -34,6 +34,8 @@ struct OnboardingView: View {
         case .whisper:
             return !settings.whisperModelPath.isEmpty
                 && FileManager.default.fileExists(atPath: settings.whisperModelPath)
+        case .parakeet:
+            return ParakeetController.shared.isDownloaded
         case .cloud:
             return !settings.openAIKey.isEmpty
         }
@@ -146,15 +148,15 @@ struct OnboardingView: View {
     private var accessibilityStep: some View {
         StepCard(
             number: 2,
-            title: "Accessibility",
-            subtitle: "Needed for global hotkeys & auto-paste",
+            title: SystemPermission.name,
+            subtitle: SystemPermission.purpose,
             isDone: accessibilityGranted
         ) {
             if accessibilityGranted {
                 StatusPill(text: "Granted", icon: "checkmark.circle.fill", isGood: true)
             } else {
                 StatusPill(text: "Not granted", icon: "xmark.circle.fill", isGood: false)
-                Text("Without it, recording still works from the menu bar, but global hotkeys and automatic pasting won't.")
+                Text(SystemPermission.withoutIt)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                 HStack(spacing: 8) {
@@ -166,7 +168,7 @@ struct OnboardingView: View {
                     .controlSize(.small)
 
                     Button {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        NSWorkspace.shared.open(SystemPermission.settingsURL)
                     } label: {
                         Label("Open System Settings", systemImage: "gear")
                     }
@@ -206,6 +208,8 @@ struct OnboardingView: View {
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
                 }
+            case .parakeet:
+                ParakeetModelCard(compact: true)
             case .cloud:
                 if engineChosen {
                     StatusPill(text: "API key configured", icon: "checkmark.circle.fill", isGood: true)

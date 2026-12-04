@@ -7,7 +7,58 @@
 
 import Cocoa
 
+/// The one macOS privacy permission MyWhisper asks for besides the microphone. It differs by
+/// distribution channel:
+///  - Direct download (DMG): **Accessibility** — the global hotkey event tap and auto-paste (⌘V).
+///  - Mac App Store (`APPSTORE`, sandboxed): **Input Monitoring** — only for double-tap Fn and the
+///    right ⌥ / ⌘ triggers. Key-combo hotkeys need no permission there (Carbon hotkeys), and the
+///    App Store build never auto-pastes: it copies the text and the user presses ⌘V.
+enum SystemPermission {
+    #if APPSTORE
+    static let name = "Input Monitoring"
+    static let purpose = "Optional: double-tap Fn and the right ⌥ / ⌘ triggers"
+    static let withoutIt = "Without it, the ⌥Space hotkey and the menu bar work as usual; only double-tap Fn and the right ⌥ / ⌘ triggers are off."
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
+    /// The App Store build is fully usable without it, so it never forces the Permissions page.
+    static let isRequired = false
+    static var isGranted: Bool { CGPreflightListenEventAccess() }
+    static func request() { _ = CGRequestListenEventAccess() }
+    #else
+    static let name = "Accessibility"
+    static let purpose = "Needed for global hotkeys & auto-paste"
+    static let withoutIt = "Without it, recording still works from the menu bar, but global hotkeys and automatic pasting won't."
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    static let isRequired = true
+    static var isGranted: Bool { AXIsProcessTrusted() }
+    static func request() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+        AXIsProcessTrustedWithOptions(options)
+    }
+    #endif
+}
+
+#if APPSTORE
+/// The optional permission behind "Paste automatically" in the App Store build. Sandboxed apps
+/// may post keyboard events once the user allows it (System Settings > Privacy & Security >
+/// Accessibility); `CGRequestPostEventAccess` shows the system prompt.
+enum AutoPastePermission {
+    static var isGranted: Bool { CGPreflightPostEventAccess() }
+    static func request() { _ = CGRequestPostEventAccess() }
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+}
+#endif
+
 class TextPaster {
+    /// Mac App Store build: only when the user turned on "Paste automatically" AND granted the
+    /// post-event (Accessibility) permission — otherwise the text is just copied.
+    static var autoPasteAvailable: Bool {
+        #if APPSTORE
+        return SettingsManager.shared.autoPasteEnabled && CGPreflightPostEventAccess()
+        #else
+        return AXIsProcessTrusted()
+        #endif
+    }
+
     /// Outcome of a `paste(...)` call so the caller can tell the user whether the text was
     /// actually pasted or merely placed on the clipboard.
     enum PasteResult {
@@ -43,7 +94,7 @@ class TextPaster {
         // We can only auto-paste when Accessibility is granted AND there's an app to paste into.
         // Otherwise leave the transcription on the clipboard as the fallback (copy-only) and
         // record the undo bookkeeping accordingly.
-        guard AXIsProcessTrusted(), previousApp != nil else {
+        guard TextPaster.autoPasteAvailable, previousApp != nil else {
             lastClipboardBeforePaste = previousClipboard
             lastPastedText = text
             return .copiedToClipboardOnly
@@ -125,7 +176,7 @@ class TextPaster {
         lastPastedText = nil
         lastClipboardBeforePaste = nil
 
-        guard AXIsProcessTrusted() else {
+        guard TextPaster.autoPasteAvailable else {
             return .clipboardRestoredOnly
         }
 
@@ -141,12 +192,12 @@ class TextPaster {
         return .undone
     }
 
+    /// The build's system permission (see `SystemPermission`); names kept for existing callers.
     static func checkAccessibilityPermission() -> Bool {
-        return AXIsProcessTrusted()
+        SystemPermission.isGranted
     }
 
     static func requestAccessibilityPermission() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
+        SystemPermission.request()
     }
 }

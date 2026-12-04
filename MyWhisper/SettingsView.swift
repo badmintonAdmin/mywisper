@@ -116,6 +116,74 @@ struct WhisperModelMissingBanner: View {
     }
 }
 
+/// Parakeet model status + one-click download (≈600 MB, once). Shown when Parakeet is the
+/// selected engine — in Settings and in onboarding (`compact`).
+struct ParakeetModelCard: View {
+    @ObservedObject private var parakeet = ParakeetController.shared
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch parakeet.state {
+            case .ready:
+                StatusPill(text: "Parakeet ready — on-device, instant", icon: "checkmark.circle.fill", isGood: true)
+            case .loading:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading Parakeet…").font(.system(size: 11)).foregroundColor(.secondary)
+                }
+            case .compiling:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Optimizing the model for this Mac (first time only, up to a minute)…")
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            case .downloading(let fraction):
+                HStack(spacing: 10) {
+                    ProgressView(value: fraction).frame(width: 140)
+                    Text("Downloading… \(Int(fraction * 100))%")
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                }
+            case .notDownloaded, .failed:
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "arrow.down.circle")
+                        .foregroundColor(.accentColor)
+                        .font(.system(size: 14))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Parakeet model not downloaded")
+                            .font(.system(size: 12, weight: .semibold))
+                        if !compact {
+                            Text("NVIDIA Parakeet v3 runs on your Mac's Neural Engine: near-instant, works offline, 25 European languages including Russian, Ukrainian, German and English, with automatic language detection.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                Button {
+                    parakeet.prepare(userInitiated: true)
+                } label: {
+                    Label("Download Parakeet (\(ParakeetController.downloadSizeDescription))", systemImage: "arrow.down.circle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                if case .failed(let message) = parakeet.state {
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(compact ? 0 : 10)
+        .background(compact ? nil : RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.07)))
+        .onAppear {
+            if parakeet.state == .loading || parakeet.state == .notDownloaded { parakeet.prepare(userInitiated: false) }
+        }
+    }
+}
+
 struct StatusPill: View {
     let text: String
     let icon: String
@@ -178,7 +246,57 @@ struct SettingsView: View {
             : [.permissions, .general, .ai, .hotkey, .about]
     }
 
-    var body: some View {
+    private var detailContent: some View {
+        Group {
+            switch selectedTab ?? .general {
+            case .permissions: permissionsTab
+            case .general: generalTab
+            case .ai: aiProcessingTab
+            case .hotkey: hotkeyTab
+            case .about: aboutTab
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var splitLayout: some View {
+        #if DEBUG
+        if ScreenshotExporter.isActive {
+            // Offscreen rendering can't draw the system sidebar (NSTableView + vibrancy), so
+            // screenshots get a look-alike sidebar made of plain SwiftUI.
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(visibleTabs) { tab in
+                        sidebarRow(for: tab)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 6)
+                                .fill(tab == (selectedTab ?? .general) ? Color.primary.opacity(0.10) : .clear))
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.top, 14)
+                .frame(width: 200)
+                .background(Color(nsColor: NSColor(name: nil) { ap in
+                    ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                        ? NSColor.underPageBackgroundColor
+                        : NSColor(white: 0.925, alpha: 1)
+                }))
+                Divider()
+                detailContent
+            }
+            .background(Color(nsColor: .windowBackgroundColor))
+        } else {
+            realSplitView
+        }
+        #else
+        realSplitView
+        #endif
+    }
+
+    private var realSplitView: some View {
         NavigationSplitView {
             List(visibleTabs, selection: $selectedTab) { tab in
                 sidebarRow(for: tab)
@@ -187,24 +305,22 @@ struct SettingsView: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 220)
         } detail: {
-            Group {
-                switch selectedTab ?? .general {
-                case .permissions: permissionsTab
-                case .general: generalTab
-                case .ai: aiProcessingTab
-                case .hotkey: hotkeyTab
-                case .about: aboutTab
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            detailContent
         }
+    }
+
+    var body: some View {
+        splitLayout
         .frame(minWidth: 720, minHeight: 520)
         .onAppear {
             availableModels = settings.findAvailableModels()
             availableInputDevices = AudioInputDevices.available()
             accessibilityGranted = TextPaster.checkAccessibilityPermission()
-            // Land on the Permissions page first if the permission is missing.
-            if !accessibilityGranted { selectedTab = .permissions }
+            // Land on the Permissions page first if the permission is missing (and required).
+            if !accessibilityGranted && SystemPermission.isRequired { selectedTab = .permissions }
+            #if DEBUG
+            if let tab = ScreenshotExporter.settingsTab { selectedTab = tab }
+            #endif
         }
         .onReceive(permissionTimer) { _ in
             let granted = TextPaster.checkAccessibilityPermission()
@@ -212,7 +328,7 @@ struct SettingsView: View {
                 accessibilityGranted = granted
                 // Once granted, leave the Permissions page; if it just dropped, jump to it.
                 if granted, selectedTab == .permissions { selectedTab = .general }
-                if !granted { selectedTab = .permissions }
+                if !granted && SystemPermission.isRequired { selectedTab = .permissions }
             }
         }
     }
@@ -223,8 +339,8 @@ struct SettingsView: View {
     private var permissionsTab: some View {
         ScrollView {
             VStack(spacing: 16) {
-                SectionCard(title: "Accessibility", icon: "exclamationmark.shield.fill",
-                            subtitle: "Required for global hotkeys and auto-paste") {
+                SectionCard(title: SystemPermission.name, icon: "exclamationmark.shield.fill",
+                            subtitle: SystemPermission.purpose) {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 10) {
                             Image(systemName: accessibilityGranted ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -236,7 +352,7 @@ struct SettingsView: View {
                         }
 
                         if !accessibilityGranted {
-                            Text("Without this, the global hotkey won't start recording and the result can't be auto-pasted. macOS resets this permission every time the app is reinstalled or updated.")
+                            Text(SystemPermission.withoutIt)
                                 .font(.system(size: 12))
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -251,11 +367,9 @@ struct SettingsView: View {
 
                             Button {
                                 TextPaster.requestAccessibilityPermission()
-                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                                    NSWorkspace.shared.open(url)
-                                }
+                                NSWorkspace.shared.open(SystemPermission.settingsURL)
                             } label: {
-                                Label("Grant Accessibility…", systemImage: "lock.open")
+                                Label("Grant \(SystemPermission.name)…", systemImage: "lock.open")
                                     .frame(maxWidth: .infinity)
                             }
                             .controlSize(.large)
@@ -302,7 +416,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var translationSection: some View {
         if #available(macOS 26.0, *) {
-            SectionCard(title: "Translate As You Dictate", icon: "character.bubble", subtitle: "Hold right ⌘ — speak your language, the translation is pasted") {
+            SectionCard(title: "Translate As You Dictate", icon: "character.bubble", subtitle: "Hold right ⌘ — speak your language, the translation is \(pastedWord)") {
                 TranslationSettingsContent()
             }
         }
@@ -314,6 +428,10 @@ struct SettingsView: View {
                 if !pendingStore.items.isEmpty {
                     pendingUploadsSection
                 }
+
+                #if APPSTORE
+                AutoPasteCard()
+                #endif
 
                 SectionCard(title: "Transcription Engine", icon: "waveform", subtitle: "Choose how your speech is converted to text") {
                     Picker("Engine", selection: $settings.engine) {
@@ -329,13 +447,18 @@ struct SettingsView: View {
                             .padding(.top, 4)
                     }
 
+                    if settings.engine == .parakeet {
+                        ParakeetModelCard()
+                            .padding(.top, 4)
+                    }
+
                     if settings.engine == .fastApple {
                         Divider().padding(.vertical, 4)
                         HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "bolt.fill")
                                 .foregroundColor(.yellow)
                                 .font(.system(size: 12))
-                            Text("Transcribes on-device while you speak — the text is ready the moment you stop. English, German, Spanish, French, Italian, Japanese, Korean, Portuguese and Chinese use Apple's newest engine; other languages (including Русский) stream through the classic Apple engine — still instant. With language set to Auto, BOTH your languages are recognized in parallel and the better result wins — speak either, no switching.")
+                            Text("Transcribes on-device while you speak — the text is ready the moment you stop. English, German, Spanish, French, Italian, Japanese, Korean, Portuguese and Chinese use Apple's newest engine; other languages (including Русский) stream through the classic Apple engine — still instant. With language set to Auto, BOTH your languages are recognized in parallel and the better result wins — speak either, no switching." + (ParakeetController.isSupported ? " For more accurate Russian, try Parakeet." : ""))
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -842,8 +965,10 @@ struct SettingsView: View {
                 .controlSize(.small)
             }
 
+            #if !APPSTORE
             Divider().padding(.vertical, 2)
             whisperBinarySection
+            #endif
                 }
                 .padding(12)
             }
@@ -999,6 +1124,23 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         panel.message = "Select a Whisper .bin model file"
 
+        #if APPSTORE
+        // Sandbox: access to a picked file lasts only for this launch, so copy the model into
+        // our own models folder and use that copy.
+        if panel.runModal() == .OK, let url = panel.url {
+            let dest = ModelDownloader.shared.modelsDirectory.appendingPathComponent(url.lastPathComponent)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let fm = FileManager.default
+                try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if !fm.fileExists(atPath: dest.path) { try? fm.copyItem(at: url, to: dest) }
+                DispatchQueue.main.async {
+                    guard fm.fileExists(atPath: dest.path) else { return }
+                    settings.whisperModelPath = dest.path
+                    availableModels = settings.findAvailableModels()
+                }
+            }
+        }
+        #else
         if panel.runModal() == .OK, let url = panel.url {
             settings.whisperModelPath = url.path
             availableModels = settings.findAvailableModels()
@@ -1006,6 +1148,7 @@ struct SettingsView: View {
                 availableModels.append((name: url.deletingPathExtension().lastPathComponent, path: url.path))
             }
         }
+        #endif
     }
 
     // MARK: - AI Processing Tab
@@ -1015,6 +1158,7 @@ struct SettingsView: View {
     @State private var editingPresetPrompt = ""
     @State private var editingPresetId: UUID?
     @State private var showAPIKey = false
+    @State private var openAIConsentGranted = OpenAIConsent.isGranted
 
     // OpenAI key validation ("Test key" button)
     enum KeyTestState: Equatable {
@@ -1040,6 +1184,26 @@ struct SettingsView: View {
                         }
                     }
                     .toggleStyle(.switch)
+
+                    Divider().padding(.vertical, 2)
+                    Toggle(isOn: Binding(
+                        get: { openAIConsentGranted },
+                        set: { newValue in
+                            OpenAIConsent.isGranted = newValue
+                            openAIConsentGranted = newValue
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Allow sending data to OpenAI")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Needed for AI Processing and the Cloud engine: audio (Cloud) or transcribed text (AI) is sent to OpenAI with your API key. Local engines never send anything.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .onAppear { openAIConsentGranted = OpenAIConsent.isGranted }
                 }
 
                 // Custom Dictionary (works with and without AI)
@@ -1232,14 +1396,14 @@ struct SettingsView: View {
                     }
 
                     // Modes
-                    SectionCard(title: "AI Mode", icon: "text.badge.star", subtitle: "How the AI reshapes your dictation before it's pasted") {
+                    SectionCard(title: "AI Mode", icon: "text.badge.star", subtitle: "How the AI reshapes your dictation before it's \(pastedWord)") {
                         // Friendly explainer of the post-processing flow.
                         HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "info.circle")
                                 .font(.system(size: 11))
                                 .foregroundColor(.accentColor)
                                 .padding(.top, 1)
-                            Text("You speak → we transcribe → the selected mode rewrites the text → it gets pasted. Pick a mode below; only one is active at a time.")
+                            Text("You speak → we transcribe → the selected mode rewrites the text → it gets \(pastedWord). Pick a mode below; only one is active at a time.")
                                 .font(.system(size: 11))
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1598,7 +1762,7 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Push-to-talk")
                                     .font(.system(size: 12))
-                                Text("Hold the hotkey to dictate, release to paste. A quick tap still starts a hands-free session — tap again to finish.")
+                                Text("Hold the hotkey to dictate, release to \(isAppStoreBuild ? "copy" : "paste"). A quick tap still starts a hands-free session — tap again to finish.")
                                     .font(.system(size: 11))
                                     .foregroundColor(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -1853,7 +2017,7 @@ struct SettingsView: View {
                 }
 
                 SectionCard(title: "Permissions", icon: "lock.shield", subtitle: "Required for the app to work") {
-                    let accessibilityGranted = AXIsProcessTrusted()
+                    let accessibilityGranted = SystemPermission.isGranted
 
                     VStack(alignment: .leading, spacing: 8) {
                         // Microphone
@@ -1877,7 +2041,7 @@ struct SettingsView: View {
                                 .font(.system(size: 12))
                                 .foregroundColor(accessibilityGranted ? .green : .red)
                                 .frame(width: 20)
-                            Text("Accessibility — global hotkeys & auto-paste")
+                            Text("\(SystemPermission.name) — \(SystemPermission.purpose.lowercased())")
                                 .font(.system(size: 12))
                             Spacer()
                             StatusPill(
@@ -1888,6 +2052,12 @@ struct SettingsView: View {
                         }
 
                         if !accessibilityGranted {
+                            #if APPSTORE
+                            Text(SystemPermission.withoutIt)
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            #else
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Without Accessibility:")
                                     .font(.system(size: 11, weight: .medium))
@@ -1918,6 +2088,8 @@ struct SettingsView: View {
                             }
                             .foregroundColor(.secondary)
 
+                            #endif
+
                             HStack(spacing: 8) {
                                 Button {
                                     TextPaster.requestAccessibilityPermission()
@@ -1927,7 +2099,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
 
                                 Button {
-                                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                                    NSWorkspace.shared.open(SystemPermission.settingsURL)
                                 } label: {
                                     Label("Open System Settings", systemImage: "gear")
                                 }
@@ -1969,7 +2141,9 @@ struct SettingsView: View {
                 .help("Visit mywhisper.cloud")
 
                 SectionCard(title: "MyWhisper", icon: "mic.fill", subtitle: appVersion) {
-                    Text("Local-first menu bar dictation. Record speech with a global hotkey, transcribe it on-device with Whisper (or Apple Speech / Cloud), optionally refine it with AI, and paste it into the focused field.")
+                    Text(!isAppStoreBuild
+                         ? "Local-first menu bar dictation. Record speech with a global hotkey, transcribe it on-device with Whisper (or Apple Speech / Cloud), optionally refine it with AI, and paste it into the focused field."
+                         : "Local-first menu bar dictation. Record speech with a global hotkey, transcribe it on-device with Whisper (or Apple Speech / Cloud), optionally refine it with AI, and get the text on your clipboard — press ⌘V anywhere.")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1993,6 +2167,27 @@ struct SettingsView: View {
                             Label("OpenAI API keys", systemImage: "arrow.up.right.square")
                         }
                         .font(.system(size: 12))
+                    }
+                }
+
+                SectionCard(title: "Acknowledgements", icon: "heart", subtitle: "Open-source software used by MyWhisper") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Acknowledgements.items, id: \.name) { item in
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name).font(.system(size: 12, weight: .medium))
+                                Text("\(item.license) — \(item.copyright)")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        DisclosureGroup("MIT License text") {
+                            Text(Acknowledgements.mitText)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                        .font(.system(size: 11))
                     }
                 }
             }
@@ -2163,7 +2358,7 @@ private struct TranslationSettingsContent: View {
                     switch availability {
                     case .installed:
                         statusRow(icon: "checkmark.circle.fill", color: .green,
-                                  text: "Model installed. Hold right ⌘, dictate — the \(Self.targets.first(where: { $0.code == settings.translationTargetLanguage })?.name ?? settings.translationTargetLanguage) translation is pasted. On failure your words go to the clipboard.")
+                                  text: "Model installed. Hold right ⌘, dictate — the \(Self.targets.first(where: { $0.code == settings.translationTargetLanguage })?.name ?? settings.translationTargetLanguage) translation is \(pastedWord). On failure your words go to the clipboard.")
                     case .downloadable:
                         HStack(spacing: 8) {
                             statusRow(icon: "arrow.down.circle", color: .orange,
@@ -2219,3 +2414,107 @@ private struct TranslationSettingsContent: View {
         }
     }
 }
+
+/// True in the Mac App Store build (compile-time flag APPSTORE).
+/// "pasted" on the site build; the App Store build only copies to the clipboard.
+let pastedWord = isAppStoreBuild ? "copied" : "pasted"
+
+let isAppStoreBuild: Bool = {
+    #if APPSTORE
+    return true
+    #else
+    return false
+    #endif
+}()
+
+/// Third-party code and models shipped with or used by MyWhisper, with their licenses
+/// (the MIT license requires keeping the copyright and permission notice).
+enum Acknowledgements {
+    struct Item { let name: String; let license: String; let copyright: String }
+
+    static let items: [Item] = [
+        Item(name: "whisper.cpp / ggml (bundled transcription engine)", license: "MIT License",
+             copyright: "Copyright (c) 2023-2026 The ggml authors"),
+        Item(name: "OpenAI Whisper models (downloaded on demand)", license: "MIT License",
+             copyright: "Copyright (c) 2022 OpenAI"),
+        Item(name: "Talkify (recording island visuals, adapted)", license: "MIT License",
+             copyright: "Copyright (c) 2026 Tornike Gomareli"),
+        Item(name: "FluidAudio (Parakeet engine runtime)", license: "Apache License 2.0",
+             copyright: "Copyright (c) FluidInference"),
+        Item(name: "Parakeet Ultra model (downloaded on demand) — moondream, post-trained from NVIDIA parakeet-tdt-0.6b-v3",
+             license: "CC BY 4.0", copyright: "Copyright (c) moondream; NVIDIA Corporation"),
+    ]
+
+    static let mitText = """
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software \
+    and associated documentation files (the "Software"), to deal in the Software without \
+    restriction, including without limitation the rights to use, copy, modify, merge, publish, \
+    distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the \
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or \
+    substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING \
+    BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND \
+    NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, \
+    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, \
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    """
+}
+
+#if APPSTORE
+/// App Store build: opt-in "Paste automatically". Off by default (the text is copied and the
+/// user presses ⌘V). Turning it on asks for the Accessibility permission, which sandboxed apps
+/// need to send the ⌘V keystroke.
+struct AutoPasteCard: View {
+    @ObservedObject private var settings = SettingsManager.shared
+    @State private var granted = AutoPastePermission.isGranted
+    private let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        SectionCard(title: "Paste Automatically", icon: "doc.on.clipboard", subtitle: "Put the text straight into the field you're typing in") {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: Binding(
+                    get: { settings.autoPasteEnabled },
+                    set: { on in
+                        settings.autoPasteEnabled = on
+                        if on && !AutoPastePermission.isGranted { AutoPastePermission.request() }
+                    })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Paste into the focused field")
+                            .font(.system(size: 13, weight: .medium))
+                        Text("Off: the text is copied and you press ⌘V. On: MyWhisper presses ⌘V for you.")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                if settings.autoPasteEnabled {
+                    if granted {
+                        Label("Accessibility allowed — auto-paste is on", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.green)
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Needs Accessibility permission. Until then the text is only copied.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(.orange)
+                            Text("MyWhisper uses it only to press ⌘V after a dictation. It does not read or control other apps.")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Button {
+                                NSWorkspace.shared.open(AutoPastePermission.settingsURL)
+                            } label: {
+                                Label("Open System Settings", systemImage: "gear")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .onReceive(timer) { _ in granted = AutoPastePermission.isGranted }
+    }
+}
+#endif

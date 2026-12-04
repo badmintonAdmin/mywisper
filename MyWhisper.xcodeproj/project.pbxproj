@@ -17,6 +17,7 @@
 		A8CF8CC02F62817E0064176F /* MyWhisperUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF8CBF2F62817E0064176F /* MyWhisperUITests.swift */; };
 		A8CF8CC22F62817E0064176F /* MyWhisperUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF8CC12F62817E0064176F /* MyWhisperUITestsLaunchTests.swift */; };
 		A8CF8CE22F62817D0064176F /* SwiftWhisper in Frameworks */ = {isa = PBXBuildFile; productRef = A8CF8CE12F62817D0064176F /* SwiftWhisper */; };
+		A8F0AA0100000000000000A1 /* ParakeetKit in Frameworks */ = {isa = PBXBuildFile; productRef = A8F0AA0100000000000000A2 /* ParakeetKit */; };
 		A8CF8CD62F62817D0064176F /* AudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF8CD02F62817D0064176F /* AudioRecorder.swift */; };
 		FEEDFACE0000000000000A01 /* AudioInputDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEEDFACE0000000000000A02 /* AudioInputDevices.swift */; };
 		FEEDFACE0000000000000D01 /* ResilientMicTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEEDFACE0000000000000D02 /* ResilientMicTap.swift */; };
@@ -55,6 +56,7 @@
 		A8FA57262F71011A0064176F /* WaveformSheen.metal in Sources */ = {isa = PBXBuildFile; fileRef = A8FA57272F71011A0064176F /* WaveformSheen.metal */; };
 		A8CF8F2A2F71012A0064176F /* FileTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF8F2B2F71012A0064176F /* FileTranscriptionService.swift */; };
 		A8CF8F3A2F71013A0064176F /* TranscribeFileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF8F3B2F71013A0064176F /* TranscribeFileView.swift */; };
+		A8F0AA0100000000000000B1 /* ParakeetController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F0AA0100000000000000B2 /* ParakeetController.swift */; };
 		A8CF90002F7200000064176F /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8CF90012F7200000064176F /* OnboardingView.swift */; };
 		FA571005000000000000AAAA /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = FA571006000000000000AAAA /* Sounds */; };
 		FA571007000000000000AAAA /* SoundLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA571008000000000000AAAA /* SoundLibrary.swift */; };
@@ -135,6 +137,7 @@
 		A8FA57272F71011A0064176F /* WaveformSheen.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = WaveformSheen.metal; sourceTree = "<group>"; };
 		A8CF8F2B2F71012A0064176F /* FileTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTranscriptionService.swift; sourceTree = "<group>"; };
 		A8CF8F3B2F71013A0064176F /* TranscribeFileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscribeFileView.swift; sourceTree = "<group>"; };
+		A8F0AA0100000000000000B2 /* ParakeetController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetController.swift; sourceTree = "<group>"; };
 		A8CF90012F7200000064176F /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -144,6 +147,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A8CF8CE22F62817D0064176F /* SwiftWhisper in Frameworks */,
+				A8F0AA0100000000000000A1 /* ParakeetKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -226,6 +230,7 @@
 				A8FA57302F71011A0064176F /* Shaders */,
 				A8CF8F2B2F71012A0064176F /* FileTranscriptionService.swift */,
 				A8CF8F3B2F71013A0064176F /* TranscribeFileView.swift */,
+				A8F0AA0100000000000000B2 /* ParakeetController.swift */,
 				A8CF90012F7200000064176F /* OnboardingView.swift */,
 				FA571008000000000000AAAA /* SoundLibrary.swift */,
 				FA57100A000000000000AAAA /* MainWindowView.swift */,
@@ -293,6 +298,7 @@
 			name = MyWhisper;
 			packageProductDependencies = (
 				A8CF8CE12F62817D0064176F /* SwiftWhisper */,
+				A8F0AA0100000000000000A2 /* ParakeetKit */,
 			);
 			productName = MyWhisper;
 			productReference = A8CF8C9B2F62817B0064176F /* MyWhisper.app */;
@@ -368,6 +374,7 @@
 			mainGroup = A8CF8C922F62817A0064176F;
 			packageReferences = (
 				A8CF8CE02F62817D0064176F /* XCRemoteSwiftPackageReference "SwiftWhisper" */,
+				A8F0AA0100000000000000A3 /* XCLocalSwiftPackageReference "Packages/ParakeetKit" */,
 			);
 			productRefGroup = A8CF8C9C2F62817B0064176F /* Products */;
 			projectDirPath = "";
@@ -454,6 +461,7 @@
 				A8FA57262F71011A0064176F /* WaveformSheen.metal in Sources */,
 				A8CF8F2A2F71012A0064176F /* FileTranscriptionService.swift in Sources */,
 				A8CF8F3A2F71013A0064176F /* TranscribeFileView.swift in Sources */,
+				A8F0AA0100000000000000B1 /* ParakeetController.swift in Sources */,
 				A8CF90002F7200000064176F /* OnboardingView.swift in Sources */,
 				FA571007000000000000AAAA /* SoundLibrary.swift in Sources */,
 				FA571009000000000000AAAA /* MainWindowView.swift in Sources */,
@@ -543,7 +551,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.3;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -597,7 +605,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.3;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -614,7 +622,7 @@
 				CODE_SIGN_ENTITLEMENTS = MyWhisper/MyWhisper.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_ASSET_PATHS = "\"MyWhisper/Preview Content\"";
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -629,7 +637,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisper;
 				SWIFT_OBJC_BRIDGING_HEADER = "MyWhisper/MyWhisper-Bridging-Header.h";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -646,7 +654,7 @@
 				CODE_SIGN_ENTITLEMENTS = MyWhisper/MyWhisper.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_ASSET_PATHS = "\"MyWhisper/Preview Content\"";
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -661,7 +669,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisper;
 				SWIFT_OBJC_BRIDGING_HEADER = "MyWhisper/MyWhisper-Bridging-Header.h";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -676,11 +684,11 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.3;
-				MARKETING_VERSION = 1.8.1;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisperTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -695,11 +703,11 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.3;
-				MARKETING_VERSION = 1.8.1;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisperTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -713,10 +721,10 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisperUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -730,10 +738,10 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEVELOPMENT_TEAM = 7KH9QVNN54;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.barssoft.mywhisperUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -796,6 +804,13 @@
 		};
 /* End XCVersionGroup section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A8F0AA0100000000000000A3 /* XCLocalSwiftPackageReference "Packages/ParakeetKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/ParakeetKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		A8CF8CE02F62817D0064176F /* XCRemoteSwiftPackageReference "SwiftWhisper" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -812,6 +827,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A8CF8CE02F62817D0064176F /* XCRemoteSwiftPackageReference "SwiftWhisper" */;
 			productName = SwiftWhisper;
+		};
+		A8F0AA0100000000000000A2 /* ParakeetKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ParakeetKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

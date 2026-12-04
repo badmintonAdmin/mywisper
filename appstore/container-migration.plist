@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Copied into the App Store build's Resources by scripts/build_appstore.sh. On the very first
+     launch of the sandboxed app, macOS moves these items from the direct-download version's
+     locations into the app's container, so switching from the website DMG to the App Store
+     keeps history, settings and downloaded models (no 3 GB re-download). -->
+<dict>
+	<key>Move</key>
+	<array>
+		<string>${ApplicationSupport}/MyWhisper</string>
+		<string>${Library}/Preferences/com.barssoft.mywhisper.plist</string>
+	</array>
+</dict>
+</plist>

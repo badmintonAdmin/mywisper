@@ -6,6 +6,50 @@
 //
 
 import Foundation
+import AppKit
+
+/// Explicit, revocable consent before any audio or text goes to OpenAI (App Store guideline
+/// 5.1.2(i): personal data may be shared with a third-party AI only after the user agrees).
+/// Asked the first time the Cloud engine or AI Processing would send something; can be withdrawn
+/// in Settings → AI Processing. The local engines never send anything.
+enum OpenAIConsent {
+    static let defaultsKey = "openAIDataConsent"
+
+    static var isGranted: Bool {
+        get { UserDefaults.standard.bool(forKey: defaultsKey) }
+        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
+    }
+
+    struct DeniedError: LocalizedError {
+        var errorDescription: String? {
+            "Sending to OpenAI isn't allowed — allow it in Settings → AI Processing, or use a local engine."
+        }
+    }
+
+    /// Ask (once) with a modal alert on the main thread; `completion` runs on main.
+    static func request(_ completion: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            if isGranted { completion(true); return }
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Send your dictation to OpenAI?"
+            alert.informativeText = """
+            The Cloud engine sends your recorded audio, and AI Processing sends the transcribed \
+            text, to OpenAI using your own API key, so OpenAI can transcribe or rewrite it. OpenAI \
+            handles it under its API data-usage policy.
+
+            The Apple and local Whisper engines never send anything off your Mac. You can withdraw \
+            this permission anytime in Settings → AI Processing.
+            """
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "Allow")
+            alert.addButton(withTitle: "Don't Allow")
+            let granted = alert.runModal() == .alertFirstButtonReturn
+            isGranted = granted
+            completion(granted)
+        }
+    }
+}
 
 class OpenAIService {
     static let shared = OpenAIService()
@@ -115,6 +159,17 @@ class OpenAIService {
     ) {
         guard !apiKey.isEmpty else {
             completion(.failure(OpenAIError.noAPIKey))
+            return
+        }
+
+        guard OpenAIConsent.isGranted else {
+            OpenAIConsent.request { granted in
+                if granted {
+                    self.process(text: text, apiKey: apiKey, model: model, systemPrompt: systemPrompt, completion: completion)
+                } else {
+                    completion(.failure(OpenAIConsent.DeniedError()))
+                }
+            }
             return
         }
 

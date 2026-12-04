@@ -8,10 +8,13 @@
 import Foundation
 import AppKit
 import ServiceManagement
+import Security
 
 enum TranscriptionEngine: String, CaseIterable {
     case fastApple = "fastApple"
     case apple = "apple"
+    /// Parakeet Ultra (post-trained NVIDIA Parakeet TDT v3) on the Neural Engine (FluidAudio). Apple Silicon only.
+    case parakeet = "parakeet"
     case whisper = "whisper"
     case cloud = "cloud"
 
@@ -19,8 +22,9 @@ enum TranscriptionEngine: String, CaseIterable {
         switch self {
         case .fastApple: return "Apple Live (instant, streams as you speak)"
         case .apple: return "Apple Speech (fast, lower quality)"
-        case .whisper: return "Whisper (better quality, slower)"
-        case .cloud: return "Cloud (OpenAI Whisper API)"
+        case .parakeet: return "Parakeet Ultra (fast & accurate, 25 languages incl. Russian)"
+        case .whisper: return "Whisper (standard, slower)"
+        case .cloud: return "Cloud (OpenAI gpt-4o-transcribe)"
         }
     }
 
@@ -28,8 +32,18 @@ enum TranscriptionEngine: String, CaseIterable {
     /// on older systems the case is hidden entirely (a stored "fastApple" preference
     /// still degrades gracefully — DictationManager falls back to classic Apple Speech).
     static var availableCases: [TranscriptionEngine] {
-        if #available(macOS 26.0, *) { return allCases }
-        return allCases.filter { $0 != .fastApple }
+        var cases = allCases
+        if #unavailable(macOS 26.0) { cases.removeAll { $0 == .fastApple } }
+        if !ParakeetController.isSupported { cases.removeAll { $0 == .parakeet } }
+        return cases
+    }
+
+    /// Engine for a fresh install: Apple Live where the OS has it (instant, no download;
+    /// languages this macOS can't serve fall back to classic Apple Speech per session),
+    /// otherwise classic Apple Speech.
+    static var freshInstallDefault: TranscriptionEngine {
+        if #available(macOS 26.0, *) { return .fastApple }
+        return .apple
     }
 }
 
@@ -213,7 +227,15 @@ class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
 
     @Published var engine: TranscriptionEngine {
-        didSet { UserDefaults.standard.set(engine.rawValue, forKey: "transcriptionEngine") }
+        didSet {
+            UserDefaults.standard.set(engine.rawValue, forKey: "transcriptionEngine")
+            if engine == .cloud && oldValue != .cloud && !OpenAIConsent.isGranted {
+                let previous = oldValue
+                OpenAIConsent.request { [weak self] granted in
+                    if !granted { self?.engine = previous }
+                }
+            }
+        }
     }
 
     /// Look of the on-screen recording indicator: classic draggable pill or Talkify-style
@@ -323,6 +345,13 @@ class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(useDoubleTapFn, forKey: "useDoubleTapFn") }
     }
 
+    /// Mac App Store build only: opt-in automatic paste (simulated ⌘V) into the focused field.
+    /// Off by default; needs the Accessibility ("post events") permission. The site build always
+    /// auto-pastes when Accessibility is granted and ignores this flag.
+    @Published var autoPasteEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoPasteEnabled, forKey: "autoPasteEnabled") }
+    }
+
     @Published var useCustomHotkey: Bool {
         didSet { UserDefaults.standard.set(useCustomHotkey, forKey: "useCustomHotkey") }
     }
@@ -338,11 +367,19 @@ class SettingsManager: ObservableObject {
     // MARK: - AI Processing Settings
 
     @Published var aiProcessingEnabled: Bool {
-        didSet { UserDefaults.standard.set(aiProcessingEnabled, forKey: "aiProcessingEnabled") }
+        didSet {
+            UserDefaults.standard.set(aiProcessingEnabled, forKey: "aiProcessingEnabled")
+            if aiProcessingEnabled && !oldValue && !OpenAIConsent.isGranted {
+                OpenAIConsent.request { [weak self] granted in
+                    if !granted { self?.aiProcessingEnabled = false }
+                }
+            }
+        }
     }
 
     @Published var openAIKey: String {
-        didSet { UserDefaults.standard.set(openAIKey, forKey: "openAIKey") }
+        // Stored in the Keychain, not UserDefaults (which is a plain-text plist).
+        didSet { APIKeyStore.save(openAIKey) }
     }
 
     @Published var openAIModel: String {
@@ -492,8 +529,9 @@ class SettingsManager: ObservableObject {
     }
 
     init() {
-        let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? "apple"
-        self.engine = TranscriptionEngine(rawValue: engineRaw) ?? .apple
+        let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
+            ?? TranscriptionEngine.freshInstallDefault.rawValue
+        self.engine = TranscriptionEngine(rawValue: engineRaw) ?? TranscriptionEngine.freshInstallDefault
 
         let overlayStyleRaw = UserDefaults.standard.string(forKey: "overlayStyle") ?? ""
         self.overlayStyle = OverlayStyle(rawValue: overlayStyleRaw) ?? .classic
@@ -546,6 +584,7 @@ class SettingsManager: ObservableObject {
             : UserDefaults.standard.bool(forKey: "useDoubleTapFn")
 
         // Custom hotkey: default to ⌥Space, enabled by default
+        self.autoPasteEnabled = UserDefaults.standard.bool(forKey: "autoPasteEnabled")
         self.useCustomHotkey = UserDefaults.standard.object(forKey: "useCustomHotkey") == nil
             ? true
             : UserDefaults.standard.bool(forKey: "useCustomHotkey")
@@ -607,7 +646,14 @@ class SettingsManager: ObservableObject {
 
         // AI Processing
         self.aiProcessingEnabled = UserDefaults.standard.bool(forKey: "aiProcessingEnabled")
-        self.openAIKey = UserDefaults.standard.string(forKey: "openAIKey") ?? ""
+        // One-time move of a key saved by older versions from UserDefaults into the Keychain.
+        if let legacyKey = UserDefaults.standard.string(forKey: "openAIKey") {
+            if !legacyKey.isEmpty && APIKeyStore.load().isEmpty { APIKeyStore.save(legacyKey) }
+            if !APIKeyStore.load().isEmpty || legacyKey.isEmpty {
+                UserDefaults.standard.removeObject(forKey: "openAIKey")
+            }
+        }
+        self.openAIKey = APIKeyStore.load()
         self.openAIModel = UserDefaults.standard.string(forKey: "openAIModel") ?? "gpt-4o-mini"
         self.aiSystemPrompt = UserDefaults.standard.string(forKey: "aiSystemPrompt")
             ?? AIPromptPreset.builtIn[0].prompt
@@ -666,8 +712,10 @@ class SettingsManager: ObservableObject {
                 // didSet doesn't fire during init(), so save manually
                 UserDefaults.standard.set(path, forKey: "whisperModelPath")
             }
-            // Default to whisper engine on fresh install if model is available
-            if !whisperModelPath.isEmpty && UserDefaults.standard.string(forKey: "transcriptionEngine") == nil {
+            // Fresh install with a Whisper model already on disk: use Whisper — but only where
+            // Apple Live isn't available (Apple Live is the default on macOS 26+).
+            if TranscriptionEngine.freshInstallDefault != .fastApple,
+               !whisperModelPath.isEmpty && UserDefaults.standard.string(forKey: "transcriptionEngine") == nil {
                 engine = .whisper
                 UserDefaults.standard.set(engine.rawValue, forKey: "transcriptionEngine")
             }
@@ -780,6 +828,7 @@ class SettingsManager: ObservableObject {
             scanDirectory(resourceURL, into: &models)
         }
 
+        #if !APPSTORE
         // Scan SuperWhisper models
         let superwhisperDir = appSupport.appendingPathComponent("superwhisper")
         scanDirectory(superwhisperDir, into: &models)
@@ -788,6 +837,7 @@ class SettingsManager: ObservableObject {
         let home = fm.homeDirectoryForCurrentUser
         let whisperCppModels = home.appendingPathComponent("Downloads/whisper.cpp/models")
         scanDirectory(whisperCppModels, into: &models)
+        #endif
 
         return models
     }
@@ -837,5 +887,43 @@ class LaunchAtLoginManager: ObservableObject {
             print("MyWhisper: Launch-at-login \(enabled ? "register" : "unregister") failed: \(error.localizedDescription)")
         }
         refresh()
+    }
+}
+
+/// The OpenAI API key lives in the user's Keychain (generic password), not in UserDefaults.
+enum APIKeyStore {
+    private static let service = "com.barssoft.mywhisper.openai"
+    private static let account = "api-key"
+
+    private static var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    static func load() -> String {
+        #if DEBUG
+        if ScreenshotExporter.isActive { return "" }   // never show (or prompt for) the real key
+        #endif
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data, let key = String(data: data, encoding: .utf8) else { return "" }
+        return key
+    }
+
+    static func save(_ key: String) {
+        #if DEBUG
+        if ScreenshotExporter.isActive { return }
+        #endif
+        SecItemDelete(baseQuery as CFDictionary)
+        guard !key.isEmpty else { return }
+        var item = baseQuery
+        item[kSecValueData as String] = Data(key.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status != errSecSuccess { print("MyWhisper: could not save API key to Keychain (\(status))") }
     }
 }

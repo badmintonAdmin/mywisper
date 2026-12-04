@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Mac App Store build (scripts/build_appstore.sh). The direct-download DMG uses
+	     MyWhisper.entitlements (no sandbox). -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Microphone for dictation. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- Model downloads (huggingface.co) and the optional OpenAI cloud engine. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- "Transcribe File", drag & drop and "Browse…" for a model file. -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+</dict>
+</plist>

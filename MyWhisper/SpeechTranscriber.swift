@@ -64,6 +64,10 @@ class SpeechTranscriber {
         recognizer = chosen
         recognizer?.supportsOnDeviceRecognition = true
 
+        #if DEBUG
+        if ScreenshotExporter.isActive { return }   // no permission prompts while rendering screenshots
+        #endif
+
         // Request authorization
         SFSpeechRecognizer.requestAuthorization { status in
             switch status {

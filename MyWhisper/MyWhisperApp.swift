@@ -15,7 +15,11 @@ struct MyWhisperApp: App {
 
     init() {
         // Must run before anything reads settings or touches Application Support.
+        #if !APPSTORE
+        // Moves data from the old "mywisper" app and trashes it — not allowed (nor needed)
+        // in the sandboxed App Store build.
         LegacyMigration.run()
+        #endif
     }
 
     var body: some Scene {
@@ -38,6 +42,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var onboardingWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let dir = ScreenshotExporter.outputDirectory {
+            ScreenshotExporter.run(to: dir)
+            NSApp.terminate(nil)
+            return
+        }
+        #endif
+
         // Set up system notifications first so they're ready by the time the user
         // hits a transient cloud failure.
         NotificationManager.shared.configure()
@@ -213,12 +225,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(fnHint)
         }
 
-        // Undo last paste
+        #if !APPSTORE
+        // Undo last paste (needs auto-paste, which only the direct-download build does)
         let undoItem = NSMenuItem(title: "Undo Last Paste", action: #selector(undoLastPaste), keyEquivalent: "z")
         undoItem.keyEquivalentModifierMask = [.command, .shift]
         undoItem.target = self
         undoItem.isEnabled = dictationManager.canUndoLastPaste
         menu.addItem(undoItem)
+        #endif
 
         menu.addItem(.separator())
 
@@ -245,6 +259,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .apple: engineName = "Apple Speech"
         case .fastApple: engineName = "Apple Live"
         case .whisper: engineName = "Whisper"
+        case .parakeet: engineName = "Parakeet"
         case .cloud: engineName = "Cloud (OpenAI)"
         }
         let engineItem = NSMenuItem(title: "Engine: \(engineName)", action: nil, keyEquivalent: "")
@@ -383,15 +398,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dictationManager.toggleRecording()
     }
 
-    @objc private func copyLastTranscription() {
-        let text = dictationManager.currentTranscription
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
     @objc private func selectLanguage(_ sender: NSMenuItem) {
         guard let code = sender.representedObject as? String else { return }
         dictationManager.selectedLanguage = code
+    }
+
+    @objc private func copyLastTranscription() {
+        dictationManager.copyLastTranscription()
     }
 
     @objc private func undoLastPaste() {

@@ -35,3 +35,13 @@ xcuserdata/
 ._*
 *.swp
 *~
+
+# App Store provisioning profile (download from developer.apple.com)
+*.provisionprofile
+
+# Coverage/profiling output
+*.profraw
+
+# Local Swift packages build output
+Packages/*/.build/
+Packages/*/.swiftpm/
