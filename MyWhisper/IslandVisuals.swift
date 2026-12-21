@@ -360,7 +360,7 @@ struct IslandWaveformBand: View {
             if carriesOwnTreatment || !sheenEnabled {
                 styledWave
             } else if #available(macOS 14.0, *) {
-                TimelineView(.animation) { context in
+                TimelineView(.animation(minimumInterval: IslandFrameRate.waveform)) { context in
                     styledWave
                         // WWDC26-style finish over the drawn pixels: chromatic
                         // edge fringing, a metallic specular sweep, soft bloom
@@ -485,7 +485,7 @@ struct IslandChartLineWave: View {
     @State private var tickInterval: Double = 0.033
 
     var body: some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: IslandFrameRate.waveform)) { context in
             let progress = min(1, max(0, context.date.timeIntervalSince(lastTick) / tickInterval))
             let level = Double(state.audioLevel)
             let shape = SmoothLineShape(samples: samples, scrollProgress: progress)
@@ -834,7 +834,7 @@ struct IslandCompactIndicator: View {
 
     var body: some View {
         let live = state.isRecording && state.isAudioAlive
-        TimelineView(.animation(paused: !live)) { context in
+        TimelineView(.animation(minimumInterval: IslandFrameRate.waveform, paused: !live)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             let level = Double(state.audioLevel)
             let alive = state.isAudioAlive

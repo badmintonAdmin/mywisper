@@ -476,15 +476,23 @@ class DictationManager: ObservableObject {
             guard let self = self else { return }
             self.maxAudioLevel = max(self.maxAudioLevel, level)
             self.lastLevelAt = Date()
+            // Every @Published write re-renders the whole overlay, so write each property at
+            // most once per tick and skip writes that change nothing.
             if let state = self.recordingPanel?.state {
                 state.audioLevel = max(level, state.audioLevel * 0.88)
-                state.levelHistory.removeFirst()
-                let lastBar = state.levelHistory.last ?? 0
-                state.levelHistory.append(0.6 * level + 0.4 * lastBar)
-                state.isAudioAlive = true
-            }
-            if let start = self.recordingStartTime {
-                self.recordingPanel?.state.elapsedSeconds = Date().timeIntervalSince(start)
+                var history = state.levelHistory
+                let lastBar = history.last ?? 0
+                if !history.isEmpty { history.removeFirst() }
+                history.append(0.6 * level + 0.4 * lastBar)
+                state.levelHistory = history
+                if !state.isAudioAlive { state.isAudioAlive = true }
+                if let start = self.recordingStartTime {
+                    // The timer shows tenths of a second — publish only when that digit moves.
+                    let elapsed = Date().timeIntervalSince(start)
+                    if Int(elapsed * 10) != Int(state.elapsedSeconds * 10) {
+                        state.elapsedSeconds = elapsed
+                    }
+                }
             }
         }
     }

@@ -524,6 +524,8 @@ struct IslandOverlayView: View {
 
     /// Reset per session for the one-shot ripple across the housing (glow visual only).
     @State private var rippleStart = Date.distantPast
+    /// True only while the ripple runs, so its TimelineView sleeps the rest of the session.
+    @State private var rippleActive = false
 
     /// Geometry snapshot of the screen the panel is docked on.
     private var screen: NSScreen? { NSScreen.main }
@@ -601,6 +603,11 @@ struct IslandOverlayView: View {
         .animation(.spring(duration: 0.25, bounce: 0), value: bandHeight)
         .onChange(of: state.sessionEpoch) { _ in
             rippleStart = Date()
+            rippleActive = true
+            let epoch = state.sessionEpoch
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+                if state.sessionEpoch == epoch { rippleActive = false }
+            }
         }
     }
 
@@ -611,7 +618,10 @@ struct IslandOverlayView: View {
     private var housing: some View {
         Group {
             if #available(macOS 14.0, *), settings.islandVisual == .glow {
-                TimelineView(.animation(paused: !state.isRecording)) { context in
+                // Only ticks while the one-shot ripple is actually rolling (≈1.2 s per
+                // session) — not for the whole recording.
+                TimelineView(.animation(minimumInterval: IslandFrameRate.effects,
+                                        paused: !(state.isRecording && rippleActive))) { context in
                     Color.black
                         .clipShape(housingShape)
                         .modifier(IslandRippleModifier(
@@ -788,6 +798,16 @@ struct IslandOverlayView: View {
 /// furthest from the island body. The black stays full height where it meets the flank and
 /// tapers out along the screen's top edge, which is what reads as the housing flaring wider.
 /// (Drawn with an explicit Bézier quarter-arc: Path booleans need macOS 14, we target 13.3.)
+/// Frame-rate caps for the island's animations. Without a cap `.animation` timelines run at
+/// the display rate — up to 120 Hz on ProMotion — for a decoration in the menu bar.
+enum IslandFrameRate {
+    /// Glow beam, particles, ripple: soft and blurred — 45 fps looks the same as 60 here,
+    /// while 30 could show steps on the moving beam.
+    static let effects: Double = 1.0 / 45
+    /// Scrolling waveforms: motion the eye tracks, kept at 60 fps.
+    static let waveform: Double = 1.0 / 60
+}
+
 struct NotchFilletShape: Shape {
     let isLeading: Bool
 

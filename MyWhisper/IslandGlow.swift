@@ -46,7 +46,7 @@ struct IslandEdgeGlowView: View {
     var body: some View {
         GeometryReader { proxy in
             let listening = state.isRecording
-            TimelineView(.animation(paused: !listening)) { context in
+            TimelineView(.animation(minimumInterval: IslandFrameRate.effects, paused: !listening)) { context in
                 let size = proxy.size
                 let alive = state.isAudioAlive
                 let level = Double(state.audioLevel)
@@ -310,7 +310,7 @@ struct IslandParticleCloudView: View {
     var body: some View {
         GeometryReader { proxy in
             let listening = state.isRecording
-            TimelineView(.animation(paused: !listening)) { context in
+            TimelineView(.animation(minimumInterval: IslandFrameRate.effects, paused: !listening)) { context in
                 let size = proxy.size
                 let alive = state.isAudioAlive
                 let elapsed = context.date.timeIntervalSince(sweepStart)
@@ -360,7 +360,7 @@ private struct ParticleCloudSurface: NSViewRepresentable {
         view.clearColor = MTLClearColorMake(0, 0, 0, 0)
         // macOS: transparency lives on the backing CAMetalLayer.
         view.layer?.isOpaque = false
-        view.preferredFramesPerSecond = 60
+        view.preferredFramesPerSecond = 45
         view.enableSetNeedsDisplay = false
         push(to: view, coordinator: context.coordinator)
         return view
