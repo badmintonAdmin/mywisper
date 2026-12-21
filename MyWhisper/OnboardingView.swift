@@ -66,7 +66,9 @@ struct OnboardingView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     microphoneStep
-                    accessibilityStep
+                    #if !APPSTORE
+                    accessibilityStep   // App Store build needs no permission besides the mic
+                    #endif
                     engineStep
                 }
                 .padding(16)
@@ -182,7 +184,7 @@ struct OnboardingView: View {
 
     private var engineStep: some View {
         StepCard(
-            number: 3,
+            number: isAppStoreBuild ? 2 : 3,
             title: "Transcription Engine",
             subtitle: "Choose how speech becomes text",
             isDone: engineChosen

@@ -10,19 +10,19 @@ import Cocoa
 /// The one macOS privacy permission MyWhisper asks for besides the microphone. It differs by
 /// distribution channel:
 ///  - Direct download (DMG): **Accessibility** — the global hotkey event tap and auto-paste (⌘V).
-///  - Mac App Store (`APPSTORE`, sandboxed): **Input Monitoring** — only for double-tap Fn and the
-///    right ⌥ / ⌘ triggers. Key-combo hotkeys need no permission there (Carbon hotkeys), and the
-///    App Store build never auto-pastes: it copies the text and the user presses ⌘V.
+///  - Mac App Store (`APPSTORE`, sandboxed): **none**. Key-combo hotkeys use Carbon hotkeys (no
+///    permission), and bare-modifier gestures that would need Input Monitoring are not offered
+///    (App Review guideline 2.4.5(v)). Auto-paste is a separate opt-in (`AutoPastePermission`).
 enum SystemPermission {
     #if APPSTORE
-    static let name = "Input Monitoring"
-    static let purpose = "Optional: double-tap Fn and the right ⌥ / ⌘ triggers"
-    static let withoutIt = "Without it, the ⌥Space hotkey and the menu bar work as usual; only double-tap Fn and the right ⌥ / ⌘ triggers are off."
-    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
-    /// The App Store build is fully usable without it, so it never forces the Permissions page.
+    static let name = "Keyboard shortcuts"
+    static let purpose = "No extra permission needed"
+    static let withoutIt = ""
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security")!
     static let isRequired = false
-    static var isGranted: Bool { CGPreflightListenEventAccess() }
-    static func request() { _ = CGRequestListenEventAccess() }
+    /// Nothing to grant in the App Store build: never shows a permission prompt or page.
+    static var isGranted: Bool { true }
+    static func request() {}
     #else
     static let name = "Accessibility"
     static let purpose = "Needed for global hotkeys & auto-paste"

@@ -415,7 +415,8 @@ struct SettingsView: View {
     /// macOS < 15, where the framework doesn't exist.
     @ViewBuilder
     private var translationSection: some View {
-        if #available(macOS 26.0, *) {
+        // The right-⌘ translate trigger needs Input Monitoring — not offered in the App Store build.
+        if #available(macOS 26.0, *), !isAppStoreBuild {
             SectionCard(title: "Translate As You Dictate", icon: "character.bubble", subtitle: "Hold right ⌘ — speak your language, the translation is \(pastedWord)") {
                 TranslationSettingsContent()
             }
@@ -529,6 +530,7 @@ struct SettingsView: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
 
+                    #if !APPSTORE   // right-⌥ trigger needs Input Monitoring (not allowed in the MAS)
                     Divider().padding(.vertical, 4)
 
                     // Second language: its own trigger, nothing to switch in between.
@@ -556,6 +558,7 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    #endif
                 }
 
                 translationSection
@@ -1784,6 +1787,7 @@ struct SettingsView: View {
                     .frame(width: 0, height: 0)
                 )
 
+                #if !APPSTORE   // needs Input Monitoring — not allowed in the Mac App Store
                 SectionCard(title: "Double-tap Fn", icon: "fn", subtitle: "Experimental alternative trigger") {
                     Toggle(isOn: $settings.useDoubleTapFn) {
                         Text("Double-tap Fn to toggle recording")
@@ -1815,6 +1819,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                #endif
 
                 SectionCard(title: "Toggle AI Processing", icon: "brain", subtitle: "Turn AI post-processing on or off from any app") {
                     Toggle(isOn: $settings.useAIToggleHotkey) {
@@ -2033,6 +2038,7 @@ struct SettingsView: View {
                                 .foregroundColor(.secondary)
                         }
 
+                        #if !APPSTORE
                         Divider()
 
                         // Accessibility
@@ -2106,6 +2112,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
                             }
                         }
+                        #endif
                     }
                 }
             }

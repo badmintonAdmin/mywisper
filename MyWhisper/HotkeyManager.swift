@@ -91,10 +91,9 @@ class HotkeyManager {
         #if APPSTORE
         // Mac App Store (sandbox): key-combo hotkeys via Carbon RegisterEventHotKey — no
         // permission needed, and the combo is consumed. Bare-modifier gestures (double-tap Fn,
-        // right ⌥ / ⌘) via a listen-only event tap, which needs Input Monitoring. Neither the
-        // consuming event tap nor NSEvent global monitors (Accessibility) work in the sandbox.
+        // right ⌥ / ⌘) are NOT offered: they need Input Monitoring, which App Review rejects
+        // for Mac App Store apps (guideline 2.4.5(v), Dec 2026).
         registerCarbonHotKeys()
-        registerListenOnlyTap()
         #else
         // Always register CGEvent tap — needed for ESC cancel,
         // and also handles custom hotkeys when enabled
@@ -261,8 +260,6 @@ class HotkeyManager {
     private static weak var activeManager: HotkeyManager?
     private var carbonHandler: EventHandlerRef?
     private var carbonHotKeys: [CarbonHotKeyID: EventHotKeyRef] = [:]
-    private var listenTap: CFMachPort?
-    private var listenTapSource: CFRunLoopSource?
 
     private func registerCarbonHotKeys() {
         HotkeyManager.activeManager = self
@@ -340,61 +337,8 @@ class HotkeyManager {
         }
     }
 
-    /// Listen-only tap: observes flagsChanged (double-tap Fn, right ⌥ / ⌘) and keyDown (typing
-    /// while a modifier trigger is held). Never modifies or consumes events. Requires Input
-    /// Monitoring; without it the tap can't be created and only the Carbon hotkeys work.
-    private func registerListenOnlyTap() {
-        guard CGPreflightListenEventAccess() else {
-            print("MyWhisper: Input Monitoring not granted — double-tap Fn / right ⌥ ⌘ triggers are off")
-            return
-        }
-        let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
-        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        listenTap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .tailAppendEventTap,
-            options: .listenOnly,
-            eventsOfInterest: CGEventMask(mask),
-            callback: { _, type, event, refcon -> Unmanaged<CGEvent>? in
-                guard let refcon = refcon else { return Unmanaged.passUnretained(event) }
-                let manager = Unmanaged<HotkeyManager>.fromOpaque(refcon).takeUnretainedValue()
-                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    if let tap = manager.listenTap { CGEvent.tapEnable(tap: tap, enable: true) }
-                    return Unmanaged.passUnretained(event)
-                }
-                let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-                if type == .flagsChanged {
-                    manager.handleModifierEvent(keyCode: keyCode, flags: event.flags)
-                    if keyCode == 63, SettingsManager.shared.useDoubleTapFn {
-                        let fnDown = event.flags.contains(.maskSecondaryFn)
-                        DispatchQueue.main.async { manager.handleFnChange(isDown: fnDown) }
-                    }
-                } else if type == .keyDown, manager.secondaryIsDown || manager.translateIsDown {
-                    DispatchQueue.main.async { manager.onModifierTriggerInterrupted?() }
-                }
-                return Unmanaged.passUnretained(event)
-            },
-            userInfo: selfPtr
-        )
-        guard let tap = listenTap else {
-            print("MyWhisper: could not create listen-only event tap")
-            return
-        }
-        listenTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), listenTapSource, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-    }
-
     private func unregisterSandboxHotKeys() {
         for id in Array(carbonHotKeys.keys) { removeCarbonHotKey(id) }
-        if let source = listenTapSource {
-            CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
-            listenTapSource = nil
-        }
-        if let tap = listenTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            listenTap = nil
-        }
     }
     #endif
 

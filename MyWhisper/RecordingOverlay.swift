@@ -245,11 +245,25 @@ class RecordingPanel: NSPanel {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { [weak self] in
                 guard let self = self, self.hideToken == token else { return }
                 self.orderOut(nil)
+                self.resetSessionState()
             }
         } else {
             state.islandRevealed = false
             orderOut(nil)
+            resetSessionState()
         }
+    }
+
+    /// Once hidden, nothing may keep animating. Several session-ending paths (Escape cancel,
+    /// silent recording, mic failure) hide the panel without clearing `isRecording`; the
+    /// island's TimelineView / Edge Glow then kept redrawing at display rate in an invisible
+    /// window — ~100% CPU for days. Reset here so every path is covered.
+    private func resetSessionState() {
+        state.isRecording = false
+        state.isTranscribing = false
+        state.isLiveSession = false
+        state.progress = nil
+        state.audioLevel = 0
     }
 }
 

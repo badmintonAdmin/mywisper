@@ -219,7 +219,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordItem.target = self
         menu.addItem(recordItem)
 
-        if settings.useDoubleTapFn {
+        if settings.useDoubleTapFn && !isAppStoreBuild {
             let fnHint = NSMenuItem(title: "Also: Double-tap Fn", action: nil, keyEquivalent: "")
             fnHint.isEnabled = false
             menu.addItem(fnHint)

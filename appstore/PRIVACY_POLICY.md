@@ -35,8 +35,9 @@ You can withdraw consent at any time in Settings → AI Processing.
 ## Permissions
 
 - **Microphone**: to record your dictation.
-- **Input Monitoring** (optional): only to detect the double-tap Fn and right ⌥ / ⌘
-  triggers. The app does not record, store or send keystrokes.
+- **Input Monitoring** (website version only, optional): the version downloaded from
+  mywhisper.cloud can use it for the double-tap Fn and right ⌥ / ⌘ triggers. The Mac App Store
+  version does not request it. The app never records, stores or sends keystrokes.
 - **Accessibility** (optional, off by default): only if you turn on "Paste Automatically".
   The app uses it to press ⌘V after a dictation. It does not read other apps' content.
 

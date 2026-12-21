@@ -13,7 +13,6 @@ THREE ENGINES, YOUR CHOICE
 BUILT FOR EVERY DAY
 • Tap Option+Space to start and stop, or hold it while you speak.
 • Optional auto-paste: turn it on and the text goes straight into the field you're typing in.
-• Optional triggers: double-tap Fn, or hold the right Option key to dictate in a second language.
 • 14 languages, including English, Spanish, German, French, Ukrainian, Chinese and Japanese, plus automatic language detection.
 • Transcribe audio and video files: meetings, podcasts, interviews, voice memos.
 • Searchable history: find and copy anything you dictated earlier with one click.

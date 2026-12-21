@@ -23,9 +23,10 @@ is a Core ML model data file that runs on-device. No code is downloaded.
 
 PERMISSIONS
 - Microphone: required, to record speech.
-- Input Monitoring: OPTIONAL. Used only for the optional "double-tap Fn" and "hold right
-  Option / right Command" triggers (a listen-only event tap). The main Option+Space hotkey uses
-  RegisterEventHotKey and needs no permission. Keystrokes are never stored or sent.
+- Input Monitoring: NOT used. Fixed in this build after the 2.4.5(v) rejection: the optional
+  "double-tap Fn" and "right Option / right Command" triggers were removed from the Mac App
+  Store version, and the app no longer requests Input Monitoring. All hotkeys (Option+Space,
+  Escape to cancel, the AI shortcuts) use RegisterEventHotKey and need no permission.
 - Accessibility: OPTIONAL, off by default. Only if the user turns on Settings > General >
   "Paste Automatically", the app asks for it (CGRequestPostEventAccess) and then sends a
   single Cmd+V keystroke after each dictation to paste the text into the focused field.
